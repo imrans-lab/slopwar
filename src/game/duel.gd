@@ -51,6 +51,8 @@ func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int) -> vo
 		var robot := pilot as ComputerPilot
 		if robot != null:
 			entry["robot_seed"] = robot.round_seed
+			entry["robot_level"] = RobotProfile.NAMES[robot.profile.level]
+			entry["robot_dials"] = robot.profile.dials()
 		starting.append(entry)
 	_log.begin_round({"seed": round_seed, "ships": starting})
 	($HUD as CanvasLayer).visible = true
@@ -96,9 +98,11 @@ func _physics_process(delta: float) -> void:
 		decided.emit(_rules.winner)
 	if tick % Engine.physics_ticks_per_second == 0:
 		var states: Array[Array] = []
+		var pools: Array[Dictionary] = []
 		for ship in _rules.ships:
 			states.append(ship.log_state())
-		_log.checkpoint(states)
+			pools.append({"ship": ship.letter, "energy": ship.energy, "shield": ship.shield})
+		_log.checkpoint(states, pools)
 
 
 func _log_bump(a: String, b: String) -> void:

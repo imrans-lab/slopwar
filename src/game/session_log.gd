@@ -110,10 +110,11 @@ func note_frame(elapsed_usec: int) -> void:
 	_longest_frame_usec = maxi(_longest_frame_usec, elapsed_usec)
 
 
-func checkpoint(states: Array[Array]) -> void:
+func checkpoint(states: Array[Array], ships: Array[Dictionary]) -> void:
 	flush_orders()
+	# The longest frame measured since the previous checkpoint line.
 	event("round.checksum", {"checksum": JSON.stringify(states, "", true, true).sha256_text(),
-		"fps": Engine.get_frames_per_second(), "longest_frame_ms": _longest_frame_usec / 1000.0}, "DEBUG")
+		"fps": Engine.get_frames_per_second(), "longest_frame_ms": _longest_frame_usec / 1000.0, "ships": ships}, "DEBUG")
 	_longest_frame_usec = 0
 
 

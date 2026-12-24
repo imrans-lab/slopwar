@@ -10,20 +10,17 @@ const LOOK := 1.0 / 15.0  ## Seconds between the points of a predicted path.
 const DANGER_LOOKS := 45  ## 3 seconds of coasting.
 const AIM_LOOKS := 60  ## 4 seconds of missile flight.
 const DODGE_LOOKS := 8
-const SAFE_DISTANCE := 5.0  ## It climbs away when it would coast closer to the hole than this.
 const LAST_CHANCE := 3.6  ## This close, only hyperspace is quick enough.
+const LAST_CHANCE_TICKS := 6
 const AIM_STEP := 0.08  ## Radians between the headings it tries.
 const AIM_TRIES := 30
 const AIM_ERROR := 0.05
-const WOBBLE := 0.07
-const CLOSE_ENOUGH := 9.0
 const CLOSING_SPEED := 3.0
 const CRUISE_ENERGY := 20.0  ## Below this it saves energy instead of chasing.
-const RESERVE := ShipState.JUMP_COST + 2.0
-const LOW_SHIELD := 14.0
-const GOOD_SHIELD := 24.0
+const REFILL_BELOW := 14.0
 
 var round_seed: int
+var profile: RobotProfile
 var _plan := ""
 var _tick := 0
 var _dice := RandomNumberGenerator.new()
@@ -31,37 +28,52 @@ var _wobble := 0.0
 var _next_shot := 0  ## Tick from which it may fire again.
 var _transfer := 0
 var _climb := Vector2.ZERO  ## Direction away from danger, or zero when safe.
-var _must_jump := false
+var _hole_jump := false
+var _missile_jump := false
+var _dodge := Vector2.ZERO
 var _lead := 0.0  ## Heading around which it searches for a missile shot.
 var _try := 0
 var _has_lead := false
 
 
-func _init(pilot_seed: int) -> void:
+func _init(pilot_seed: int, settings: RobotProfile = null) -> void:
 	super(COMPUTER, null)
 	round_seed = pilot_seed
 	_dice.seed = pilot_seed
+	profile = RobotProfile.new() if settings == null else settings.copy()
 
 
 func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Orders:
 	_tick += 1
 	var orders := Orders.new()
 	if _tick % 60 == 0:
-		_wobble = _dice.randf_range(-WOBBLE, WOBBLE)
+		_wobble = _dice.randf_range(-profile.aim_error, profile.aim_error)
 	orders.transfer = _choose_transfer(me)
 	if me.jump.is_busy():
-		_must_jump = false
+		_hole_jump = false
+		_missile_jump = false
+		_dodge = Vector2.ZERO
 		_set_plan("jump")
 		return orders
-	if _tick % 6 == 0:
-		_must_jump = _is_doomed(me) or (me.shield < LOW_SHIELD and _is_about_to_be_hit(me, missiles))
+	if _tick % LAST_CHANCE_TICKS == 0:
+		_hole_jump = _is_doomed(me)
+	if _tick % profile.danger_ticks == 0:
 		_climb = _escape(me)
-	orders.hyperspace = _must_jump and me.energy >= ShipState.JUMP_COST
+		var threat: MissileState
+		if not _hole_jump and (me.shield < profile.jump_below or profile.dodge):
+			threat = _incoming_missile(me, missiles)
+		_missile_jump = threat != null and me.shield < profile.jump_below
+		_dodge = _sidestep(me, threat) if profile.dodge and threat != null else Vector2.ZERO
+	orders.hyperspace = (_hole_jump or _missile_jump) and me.energy >= ShipState.JUMP_COST
 	var next := "coast"
 	if _climb != Vector2.ZERO:
 		next = "climb"
 		_steer(orders, me, _climb.angle())
 		orders.thrust = absf(angle_difference(me.facing, _climb.angle())) < 0.7
+	elif _dodge != Vector2.ZERO:
+		next = "dodge"
+		_steer(orders, me, _dodge.angle())
+		orders.thrust = absf(angle_difference(me.facing, _dodge.angle())) < 0.7
 	elif enemy.is_here():
 		next = "attack"
 		_attack(orders, me, enemy)
@@ -83,13 +95,15 @@ func _steer(orders: Orders, me: ShipState, heading: float) -> void:
 func _choose_transfer(me: ShipState) -> int:
 	if _climb != Vector2.ZERO and me.energy < ShipState.JUMP_COST and me.shield > 4.0:
 		return -1  # A shield is no use inside the hole.
-	if me.shield < LOW_SHIELD and me.energy > RESERVE + 6.0:
+	var reserve := profile.energy_reserve
+	var goal := profile.shield_goal
+	if me.shield < REFILL_BELOW and me.shield < goal and me.energy > reserve + 6.0:
 		_transfer = 1
-	elif me.energy < RESERVE and me.shield > GOOD_SHIELD + 4.0:
+	elif me.energy < reserve and me.shield > goal + 4.0:
 		_transfer = -1
-	elif _transfer == 1 and (me.shield > GOOD_SHIELD or me.energy < RESERVE):
+	elif _transfer == 1 and (me.shield > goal or me.energy < reserve):
 		_transfer = 0
-	elif _transfer == -1 and (me.shield < GOOD_SHIELD or me.energy > RESERVE + 6.0):
+	elif _transfer == -1 and (me.shield < goal or me.energy > reserve + 6.0):
 		_transfer = 0
 	return _transfer
 
@@ -98,7 +112,7 @@ func _choose_transfer(me: ShipState) -> int:
 func _escape(me: ShipState) -> Vector2:
 	var path := GravityWell.Body.new(me.body.position, me.body.velocity)
 	for look in DANGER_LOOKS:
-		if path.position.length() < SAFE_DISTANCE:
+		if path.position.length() < profile.hole_margin:
 			var out := me.body.position.normalized()
 			var along := out.orthogonal() if out.orthogonal().dot(me.body.velocity) > 0.0 else -out.orthogonal()
 			# Speeding up sideways lifts the orbit. Close in, pushing straight out matters more.
@@ -111,7 +125,7 @@ func _is_doomed(me: ShipState) -> bool:
 	return me.body.position.length() < LAST_CHANCE and me.body.velocity.dot(me.body.position) < 0.0
 
 
-func _is_about_to_be_hit(me: ShipState, missiles: Array[MissileState]) -> bool:
+func _incoming_missile(me: ShipState, missiles: Array[MissileState]) -> MissileState:
 	for missile in missiles:
 		if not missile.can_hit(me):
 			continue
@@ -121,8 +135,16 @@ func _is_about_to_be_hit(me: ShipState, missiles: Array[MissileState]) -> bool:
 			me.field.move(shot, LOOK)
 			me.field.move(prey, LOOK)
 			if shot.position.distance_to(prey.position) < DuelRules.HIT_RADIUS:
-				return true
-	return false
+				return missile
+	return null
+
+
+func _sidestep(me: ShipState, threat: MissileState) -> Vector2:
+	var across := (threat.body.velocity - me.body.velocity).orthogonal().normalized()
+	var side := (me.body.position - threat.body.position).dot(across)
+	if absf(side) < 0.2:
+		side = me.nose().dot(across)
+	return across if side >= 0.0 else -across
 
 
 ## Beams on a clear line, missiles bent around the hole otherwise.
@@ -130,14 +152,18 @@ func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 	var gap := enemy.body.position - me.body.position
 	var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, me.body.position, enemy.body.position)
 	var is_clear := nearest.length() > Field.HORIZON * 1.1
-	_search_lead(me, enemy)
-	var may_fire := _tick >= _next_shot and me.energy > (RESERVE if me.shield < GOOD_SHIELD else ShipState.SHOT_COST)
-	if is_clear and me.is_beam_ready():
+	var beam := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.BEAM
+	var missile := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.MISSILE
+	if missile:
+		_search_lead(me, enemy)
+	var reserve := profile.energy_reserve if me.shield < profile.shield_goal else ShipState.SHOT_COST
+	var may_fire := _tick >= _next_shot and me.energy > reserve
+	if beam and is_clear and me.is_beam_ready():
 		_steer(orders, me, gap.angle() + _wobble)
 		if may_fire and absf(angle_difference(me.facing, gap.angle() + _wobble)) < AIM_ERROR:
 			orders.beam = true
 			_pause()
-	elif _has_lead:
+	elif missile and _has_lead:
 		_steer(orders, me, _lead + _wobble)
 		if may_fire and me.is_missile_ready() and absf(angle_difference(me.facing, _lead + _wobble)) < AIM_ERROR:
 			orders.missile = true
@@ -145,12 +171,12 @@ func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 	else:
 		_steer(orders, me, gap.angle())
 	var closing := (me.body.velocity - enemy.body.velocity).dot(gap.normalized())
-	orders.thrust = is_clear and me.energy > CRUISE_ENERGY and gap.length() > CLOSE_ENOUGH \
+	orders.thrust = is_clear and me.energy > CRUISE_ENERGY and gap.length() > profile.distance \
 		and closing < CLOSING_SPEED and absf(angle_difference(me.facing, gap.angle())) < 0.5
 
 
 func _pause() -> void:
-	_next_shot = _tick + _dice.randi_range(70, 190)
+	_next_shot = _tick + _dice.randi_range(profile.fire_pause.x, profile.fire_pause.y)
 
 
 ## Flies one trial missile, starting with small changes from the last heading that worked.
