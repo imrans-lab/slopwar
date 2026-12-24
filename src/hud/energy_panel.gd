@@ -4,18 +4,18 @@ extends Control
 
 @export var title := ""
 @export var tint := Color.WHITE
-var _ship: Ship
+var _ship: ShipState
 var _note := ""
 var _blink := 0.0
 
 
 ## `rate` is how fast the ship's time runs, and `now` drives the blinking.
-func show_ship(ship: Ship, rate: float, now: float) -> void:
+func show_ship(ship: ShipState, rate: float, now: float) -> void:
 	_ship = ship
 	_blink = now
 	if ship.is_dead:
 		_note = "Past the horizon" if ship.is_falling else "Destroyed"
-	elif ship.jump.is_away() or ship.jump.phase == HyperspaceJump.Phase.EXIT_OPEN:
+	elif ship.jump.is_away() or ship.jump.phase == ShipState.JumpState.Phase.EXIT_OPEN:
 		_note = "In hyperspace"
 	else:
 		_note = "Time %d%%" % roundi(rate * 100.0)
@@ -28,7 +28,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(0, 24), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tint)
 	draw_string(font, Vector2(130, 24), _note, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 130, 22, Color(tint, 0.8))
-	var low := _ship.shield < Ship.LOW_SHIELD
+	var low := _ship.shield < ShipState.LOW_SHIELD
 	var alarm := low and fmod(_blink, 0.6) < 0.3
 	_bar(font, 40.0, "S", _ship.shield, Color(1.0, 0.2, 0.15) if alarm else Color(0.4, 0.75, 1.0))
 	_bar(font, 72.0, "E", _ship.energy, Color(1.0, 0.82, 0.3))
@@ -45,7 +45,7 @@ func _bar(font: Font, y: float, letter: String, amount: float, colour: Color) ->
 	var left := 26.0
 	var wide := (size.x - left) / 32.0
 	for i in 32:  # Each block is two units.
-		var lit := clampf(amount / Ship.FULL_POOL * 32.0 - i, 0.0, 1.0)
+		var lit := clampf(amount / ShipState.FULL_POOL * 32.0 - i, 0.0, 1.0)
 		var place := Rect2(left + i * wide, y, wide - 2.0, 22.0)
 		draw_rect(place, Color(colour, 0.13))
 		if lit > 0.0:

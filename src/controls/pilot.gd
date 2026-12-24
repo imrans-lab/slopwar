@@ -44,7 +44,7 @@ static func joining_device(event: InputEvent, controls: Controls) -> int:
 
 
 ## People see the screen for themselves. Only the computer uses these arguments.
-func read(_me: Ship, _enemy: Ship, _missiles: Array[Missile]) -> Orders:
+func read(_me: ShipState, _enemy: ShipState, _missiles: Array[MissileState]) -> Orders:
 	var orders := Orders.new()
 	orders.turn = _strength(Controls.Action.TURN_RIGHT) - _strength(Controls.Action.TURN_LEFT)
 	if _column == Controls.Column.GAMEPAD:  # The D-pad steers as well, unless it was given another job.

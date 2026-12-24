@@ -5,26 +5,14 @@ extends Node3D
 
 signal decided(winner: int)  ## 0 or 1, or -1 when both ships are lost.
 
-const HIT_RADIUS := 1.1
-const SHIELD_RADIUS := 1.5
-const BUMP_RADIUS := 1.7  ## Ships closer than this bounce off each other.
-const BUMP_DAMAGE := 4.0
-const START_DISTANCE := 9.0  ## The whole orbit must fit the screen, or wrapping round an edge spoils it.
-const SUBSTEPS := 2
-const VERDICT_DELAY := 2.5  ## Leaves time for the survivor to be lost as well.
-const UNDECIDED := -2
 const LOUD: Array[String] = ["alarm", "explode", "horizon", "swallow"]  ## The music dips under these.
 
-var _field := Field.new()
+var _rules := DuelRules.new()
 var _pilots: Array[Pilot] = []
-var _missiles: Array[Missile] = []
+var _missile_views: Dictionary[MissileState, Missile] = {}
 var _blasts: Array[Explosion] = []
-var _dice := RandomNumberGenerator.new()
 var _time := 0.0
-var _since_loss := 0.0
-var _winner := UNDECIDED
 var _log: SessionLog
-var _length := 0.0
 
 @onready var _camera: Camera3D = $Camera
 @onready var _hole: ShaderMaterial = ($BlackHole as MeshInstance3D).material_override
@@ -35,12 +23,15 @@ var _length := 0.0
 func _ready() -> void:
 	for i in _ships.size():
 		var ship := _ships[i]
-		ship.sounded.connect(func(label: String) -> void: _sound(label, ship.body.position))
-		ship.logged.connect(func(kind: String, fields: Dictionary) -> void:
+		var state := ship.state
+		_rules.ships.append(state)
+		state.sounded.connect(func(label: String) -> void: _sound(label, ship.state.body.position))
+		state.logged.connect(func(kind: String, fields: Dictionary) -> void:
 			fields["ship"] = ship.letter
 			_log.event(kind, fields))
-		ship.fired_missile.connect(_launch_missile.bind(ship))
-		ship.left_hyperspace.connect(func() -> void: ship.body.position = _find_exit(_ships[1 - i]))
+		state.fired_missile.connect(_launch_missile.bind(ship))
+		state.left_hyperspace.connect(func() -> void:
+			ship.state.body.position = _rules.find_exit(_rules.opponent(i)))
 
 
 ## Both ships start in matching circular orbits on opposite sides. The array is read live,
@@ -48,13 +39,11 @@ func _ready() -> void:
 func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int) -> void:
 	_pilots = pilots
 	_log = session_log
-	_dice.seed = round_seed
-	var speed := sqrt(Field.GRAVITY / START_DISTANCE)
+	_rules.begin(round_seed)
 	var starting: Array[Dictionary] = []
 	for i in _ships.size():
-		var side := Vector2.LEFT if i == 0 else Vector2.RIGHT
-		_ships[i].launch(_field, side * START_DISTANCE, side.orthogonal() * speed)
-		var body := _ships[i].body
+		_ships[i].visible = true
+		var body := _rules.ships[i].body
 		var pilot := _pilots[i]
 		var entry := {"ship": _ships[i].letter, "device": pilot.device,
 			"pilot": "robot" if pilot is ComputerPilot else "human",
@@ -70,9 +59,9 @@ func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int) -> vo
 func finish(reason: String) -> void:
 	if _log != null:
 		var ending: Array[Dictionary] = []
-		for ship in _ships:
+		for ship in _rules.ships:
 			ending.append({"ship": ship.letter, "shield": ship.shield, "lost_to": ship.lost_to})
-		_log.end_round({"winner": _winner_label(), "seconds": _length, "reason": reason, "ships": ending})
+		_log.end_round({"winner": _rules.winner_label(), "seconds": _rules.length, "reason": reason, "ships": ending})
 		_log = null
 
 
@@ -81,123 +70,66 @@ func _physics_process(delta: float) -> void:
 	_hole.set_shader_parameter("time", _time)
 	if _pilots.is_empty():
 		return
-	_length += delta
 	var tick := _log.advance()
-	_move_all(delta)
+	_rules.move_all(delta)
 	for i in _ships.size():
-		var ship := _ships[i]
-		if ship.is_dead:
+		var ship := _rules.ships[i]
+		if not ship.check_flight():
 			continue
-		if not ship.jump.is_busy() and _field.is_captured(ship.body.position):
-			ship.fall()
-			continue
-		var orders := _pilots[i].read(ship, _ships[1 - i], _missiles)
+		var orders := _pilots[i].read(ship, _rules.opponent(i), _rules.missiles)
 		_log.capture_orders(ship.letter, orders)
 		ship.fly(orders, delta)
-	_bump()
-	var a := _ships[0]
-	var b := _ships[1]
-	var a_hits := a.beam_hits(b)
-	var b_hits := b.beam_hits(a)
-	if a_hits:
-		a.land_beam(b)
-	if b_hits:
-		b.land_beam(a)
+	_rules.bump(_log_bump)
+	_rules.land_beams()
 	_update_missiles(delta)
 	for ship in _ships:
-		if ship.is_dead and not ship.is_falling and ship.visible:
+		if ship.state.is_dead and not ship.state.is_falling and ship.visible:
 			_explode(ship)
 	for blast in _blasts:
 		blast.advance(delta)
 	for i in _ships.size():
-		_ships[i].show_now(_ships[1 - i], delta)
-		_panels[i].show_ship(_ships[i], _field.well.rate(_ships[i].body.position), _time)
-	_judge(delta)
+		_ships[i].show_now(_rules.opponent(i), delta)
+		var ship := _rules.ships[i]
+		_panels[i].show_ship(ship, _rules.field.well.rate(ship.body.position), _time)
+	if _rules.judge(delta):
+		_log.event("round.decided", {"winner": _rules.winner_label()})
+		decided.emit(_rules.winner)
 	if tick % Engine.physics_ticks_per_second == 0:
-		_log.checkpoint([_ships[0].log_state(), _ships[1].log_state()])
+		var states: Array[Array] = []
+		for ship in _rules.ships:
+			states.append(ship.log_state())
+		_log.checkpoint(states)
 
 
-func _move_all(delta: float) -> void:
-	for step in SUBSTEPS:
-		for ship in _ships:
-			if ship.is_moving():
-				_field.move(ship.body, delta / SUBSTEPS)
-		for missile in _missiles:
-			_field.move(missile.body, delta / SUBSTEPS)
-
-
-## Ships that touch trade their closing speed, and both shields pay for it.
-func _bump() -> void:
-	var a := _ships[0]
-	var b := _ships[1]
-	if not a.is_here() or not b.is_here():
-		return
-	var gap := b.body.position - a.body.position
-	var across := gap.normalized()
-	var closing := (a.body.velocity - b.body.velocity).dot(across)
-	if gap.length() < BUMP_RADIUS and closing > 0.0:
-		a.body.velocity -= across * closing
-		b.body.velocity += across * closing
-		_log.event("ship.bump", {"ships": [a.letter, b.letter]})
-		a.damage(BUMP_DAMAGE, "bump", b.letter)
-		b.damage(BUMP_DAMAGE, "bump", a.letter)
+func _log_bump(a: String, b: String) -> void:
+	_log.event("ship.bump", {"ships": [a, b]})
 
 
 func _launch_missile(from: Ship) -> void:
-	var missile := Missile.new(_field, from)
+	var state := _rules.launch_missile(from.state)
+	var missile := Missile.new(state)
 	add_child(missile)
-	_missiles.append(missile)
+	_missile_views[state] = missile
 
 
 func _update_missiles(delta: float) -> void:
-	for missile: Missile in _missiles.duplicate():
+	for missile: MissileState in _rules.missiles.duplicate():
 		if missile.advance(delta):
 			_sound("swallow", missile.body.position)
-		var is_spent := missile.is_spent()
-		for ship in _ships:
-			if not is_spent and ship.is_here() and missile.can_hit(ship) \
-					and missile.body.position.distance_to(ship.body.position) < HIT_RADIUS:
-				ship.damage(Missile.DAMAGE, "missile", missile.fired_by.letter)
-				is_spent = true
-		if is_spent:
-			_missiles.erase(missile)
-			missile.queue_free()
+		var view := _missile_views[missile]
+		if _rules.resolve_missile(missile):
+			_missile_views.erase(missile)
+			view.queue_free()
 		else:
-			missile.show_now()
+			view.show_now()
 
 
 func _explode(ship: Ship) -> void:
 	ship.visible = false
 	var blast := Explosion.new()
 	add_child(blast)
-	blast.setup(_field.well, ship.body, ship.debris_colour, ship.glow_colour, _dice)
+	blast.setup(_rules.field.well, ship.state.body, ship.debris_colour, ship.glow_colour, _rules.dice)
 	_blasts.append(blast)
-
-
-## A random spot in full view, clear of the hole and the enemy.
-func _find_exit(enemy: Ship) -> Vector2:
-	while true:
-		var spot := Vector2(_dice.randf_range(-15.0, 15.0), _dice.randf_range(-7.5, 7.5))
-		if spot.length() > 7.0 and spot.distance_to(enemy.body.position) > 7.0:
-			return spot
-	return Vector2.ZERO
-
-
-func _judge(delta: float) -> void:
-	if _winner != UNDECIDED or not (_ships[0].is_dead or _ships[1].is_dead):
-		return
-	_since_loss += delta
-	if _since_loss >= VERDICT_DELAY:
-		var both := _ships[0].is_dead and _ships[1].is_dead
-		_winner = -1 if both else (1 if _ships[0].is_dead else 0)
-		_log.event("round.decided", {"winner": _winner_label()})
-		decided.emit(_winner)
-
-
-func _winner_label() -> String:
-	if _winner == UNDECIDED:
-		return "unfinished"
-	return "draw" if _winner < 0 else _ships[_winner].letter
 
 
 ## Plays a sound from the side of the screen where it happens.

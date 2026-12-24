@@ -1,0 +1,113 @@
+class_name DuelRules
+extends RefCounted
+## Positions, collisions and verdict for one round.
+
+const HIT_RADIUS := 1.1
+const BUMP_RADIUS := 1.7  ## Ships closer than this bounce off each other.
+const BUMP_DAMAGE := 4.0
+const START_DISTANCE := 9.0  ## The whole orbit must fit the screen, or wrapping round an edge spoils it.
+const SUBSTEPS := 2
+const VERDICT_DELAY := 2.5  ## Leaves time for the survivor to be lost as well.
+const UNDECIDED := -2
+
+var field := Field.new()
+var ships: Array[ShipState] = []
+var missiles: Array[MissileState] = []
+var dice := RandomNumberGenerator.new()
+var winner := UNDECIDED
+var length := 0.0
+var _since_loss := 0.0
+
+
+func begin(round_seed: int) -> void:
+	dice.seed = round_seed
+	var speed := sqrt(Field.GRAVITY / START_DISTANCE)
+	for i in ships.size():
+		var side := Vector2.LEFT if i == 0 else Vector2.RIGHT
+		ships[i].launch(field, side * START_DISTANCE, side.orthogonal() * speed)
+
+
+func opponent(index: int) -> ShipState:
+	return ships[1 - index]
+
+
+func move_all(delta: float) -> void:
+	length += delta
+	for step in SUBSTEPS:
+		for ship in ships:
+			if ship.is_moving():
+				field.move(ship.body, delta / SUBSTEPS)
+		for missile in missiles:
+			field.move(missile.body, delta / SUBSTEPS)
+
+
+## Ships that touch trade their closing speed, and both shields pay for it.
+func bump(on_bump: Callable) -> void:
+	var a := ships[0]
+	var b := ships[1]
+	if not a.is_here() or not b.is_here():
+		return
+	var gap := b.body.position - a.body.position
+	var across := gap.normalized()
+	var closing := (a.body.velocity - b.body.velocity).dot(across)
+	if gap.length() < BUMP_RADIUS and closing > 0.0:
+		a.body.velocity -= across * closing
+		b.body.velocity += across * closing
+		on_bump.call(a.letter, b.letter)
+		a.damage(BUMP_DAMAGE, "bump", b.letter)
+		b.damage(BUMP_DAMAGE, "bump", a.letter)
+
+
+func land_beams() -> void:
+	var a := ships[0]
+	var b := ships[1]
+	var a_hits := a.beam_hits(b)
+	var b_hits := b.beam_hits(a)
+	if a_hits:
+		a.land_beam(b)
+	if b_hits:
+		b.land_beam(a)
+
+
+func launch_missile(from: ShipState) -> MissileState:
+	var missile := MissileState.new(field, from)
+	missiles.append(missile)
+	return missile
+
+
+func resolve_missile(missile: MissileState) -> bool:
+	var is_spent := missile.is_spent()
+	for ship in ships:
+		if not is_spent and ship.is_here() and missile.can_hit(ship) \
+				and missile.body.position.distance_to(ship.body.position) < HIT_RADIUS:
+			ship.damage(MissileState.DAMAGE, "missile", missile.fired_by.letter)
+			is_spent = true
+	if is_spent:
+		missiles.erase(missile)
+	return is_spent
+
+
+## A random spot in full view, clear of the hole and the enemy.
+func find_exit(enemy: ShipState) -> Vector2:
+	while true:
+		var spot := Vector2(dice.randf_range(-15.0, 15.0), dice.randf_range(-7.5, 7.5))
+		if spot.length() > 7.0 and spot.distance_to(enemy.body.position) > 7.0:
+			return spot
+	return Vector2.ZERO
+
+
+func judge(delta: float) -> bool:
+	if winner != UNDECIDED or not (ships[0].is_dead or ships[1].is_dead):
+		return false
+	_since_loss += delta
+	if _since_loss >= VERDICT_DELAY:
+		var both := ships[0].is_dead and ships[1].is_dead
+		winner = -1 if both else (1 if ships[0].is_dead else 0)
+		return true
+	return false
+
+
+func winner_label() -> String:
+	if winner == UNDECIDED:
+		return "unfinished"
+	return "draw" if winner < 0 else ships[winner].letter
