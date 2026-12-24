@@ -13,7 +13,7 @@ var _score: Array[int] = [0, 0]
 var _duel: Duel
 var _is_playing := false
 var _pad_press_usec: Dictionary[int, int] = {}
-var _ignored_twins: Dictionary[int, int] = {}
+var _waiting_pads: Dictionary[int, int] = {}
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
@@ -30,12 +30,14 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var device := Pilot.joining_device(event, _controls)
+	if device >= 0:
+		_pad_press_usec[device] = Time.get_ticks_usec()
 	if _help.is_editing:
 		_help.handle(event)
 		if not _help.is_editing:
 			_refresh()
 		return
-	var device := Pilot.joining_device(event, _controls)
 	if device >= 0:
 		_seat_pad(device)
 	elif device != Pilot.NO_DEVICE:
@@ -47,6 +49,7 @@ func _input(event: InputEvent) -> void:
 	elif _is_press(event, [], [JOY_BUTTON_Y]):
 		_seat_computer(_pilots.find(null))
 	elif _help.visible and _is_press(event, [KEY_TAB], [JOY_BUTTON_LEFT_SHOULDER]):
+		_waiting_pads.clear()
 		_help.open(event is InputEventJoypadButton)
 	elif _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
@@ -61,8 +64,21 @@ func _input(event: InputEvent) -> void:
 		if get_tree().paused:
 			_show_lobby()
 		elif not _is_playing:
+			_waiting_pads.clear()
 			_pilots = [null, null]
 			_refresh()
+
+
+func _process(_delta: float) -> void:
+	if _waiting_pads.is_empty():
+		return
+	var now := Time.get_ticks_usec()
+	for device: int in _waiting_pads.keys():
+		if now - _waiting_pads[device] > TWIN_WINDOW_USEC:
+			_waiting_pads.erase(device)
+			_seat(device)
+			if null not in _pilots:
+				return  # Filling the match clears any remaining requests.
 
 
 func _is_press(event: InputEvent, keys: Array[Key], buttons: Array[JoyButton]) -> bool:
@@ -91,51 +107,33 @@ func _seat(device: int) -> void:
 
 
 func _seat_pad(device: int) -> void:
-	var pressed_at := Time.get_ticks_usec()
-	_pad_press_usec[device] = pressed_at
+	var has_seat_or_request := _waiting_pads.has(device)
+	var can_wait := null in _pilots
 	for pilot in _pilots:
-		if pilot != null and pilot.device == device:
+		if pilot != null:
+			has_seat_or_request = has_seat_or_request or pilot.device == device
+			can_wait = can_wait and not _mirrors(device, pilot.device)
+	if has_seat_or_request:
+		_drop_mirrored_waits(device)
+		return
+	if not can_wait:
+		return
+	for other: int in _waiting_pads:
+		if _mirrors(device, other):
 			return
-	var partners := _pad_partners(device)
-	if not partners.is_empty():
-		var twin := _partner_press(partners, pressed_at)
-		# Either device can report a mirrored press first. A later independent press clears the pair.
-		if twin == Pilot.NO_DEVICE:
-			var roster := _pilots
-			await get_tree().create_timer(TWIN_WINDOW_USEC / 1_000_000.0, true, false, true).timeout
-			if not is_same(roster, _pilots) or not _pad_press_usec.has(device) \
-					or _pad_press_usec[device] != pressed_at:
-				return
-			twin = _partner_press(_pad_partners(device), pressed_at)
-		if twin != Pilot.NO_DEVICE:
-			_ignored_twins[device] = twin
-			return
-		_ignored_twins.erase(device)
-	_seat(device)
+	_waiting_pads[device] = _pad_press_usec[device]
 
 
-func _pad_partners(device: int) -> Array[int]:
-	var partners: Array[int] = []
-	if _ignored_twins.has(device):
-		partners.append(_ignored_twins[device])
-	var is_steam := _is_steam_pad(device)
-	for pilot in _pilots:
-		if pilot != null and pilot.device >= 0 and pilot.device not in partners \
-				and _is_steam_pad(pilot.device) != is_steam:
-			partners.append(pilot.device)
-	return partners
+func _drop_mirrored_waits(device: int) -> void:
+	for other: int in _waiting_pads.keys():
+		if _mirrors(device, other):
+			_waiting_pads.erase(other)
 
 
-func _partner_press(devices: Array[int], pressed_at: int) -> int:
-	var twin := Pilot.NO_DEVICE
-	var closest := TWIN_WINDOW_USEC
-	for device in devices:
-		if _pad_press_usec.has(device):
-			var gap := absi(_pad_press_usec[device] - pressed_at)
-			if gap <= closest:
-				closest = gap
-				twin = device
-	return twin
+func _mirrors(device: int, other: int) -> bool:
+	return device != other and _pad_press_usec.has(other) \
+		and _pad_press_usec[device] - _pad_press_usec[other] <= TWIN_WINDOW_USEC \
+		and _is_steam_pad(device) != _is_steam_pad(other)
 
 
 func _is_steam_pad(device: int) -> bool:
@@ -149,6 +147,7 @@ func _is_steam_pad(device: int) -> bool:
 func _fill(seat: int, pilot: Pilot) -> void:
 	_pilots[seat] = pilot
 	if null not in _pilots:
+		_waiting_pads.clear()
 		get_tree().paused = false
 		if not _is_playing:
 			_is_playing = true
@@ -160,9 +159,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if connected:
 		return
 	_pad_press_usec.erase(device)
-	for twin: int in _ignored_twins.keys():
-		if twin == device or _ignored_twins[twin] == device:
-			_ignored_twins.erase(twin)
+	_waiting_pads.erase(device)
 	for i in _pilots.size():
 		if _pilots[i] != null and _pilots[i].device == device:
 			_pilots[i] = null
@@ -171,6 +168,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 
 func _show_lobby() -> void:
+	_waiting_pads.clear()
 	_is_playing = false
 	_pilots = [null, null]  # A new array, because the old round reads its own until the frame ends.
 	_score.assign([0, 0])

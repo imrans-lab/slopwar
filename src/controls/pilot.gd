@@ -11,9 +11,7 @@ const PRESSED := 0.2
 var device: int  ## A gamepad number, LEFT_KEYS, RIGHT_KEYS or COMPUTER.
 var _controls: Controls
 var _column := Controls.Column.GAMEPAD
-var _waiting_for_release: Array[Controls.Action] = [
-	Controls.Action.MISSILE, Controls.Action.BEAM, Controls.Action.HYPERSPACE,
-]
+var _waiting_for_release: Array[Controls.Action] = []
 
 
 func _init(source: int, controls: Controls) -> void:
@@ -23,6 +21,10 @@ func _init(source: int, controls: Controls) -> void:
 		_column = Controls.Column.LEFT_KEYS
 	elif device == RIGHT_KEYS:
 		_column = Controls.Column.RIGHT_KEYS
+	if _controls != null:
+		for action: Controls.Action in [Controls.Action.MISSILE, Controls.Action.BEAM, Controls.Action.HYPERSPACE]:
+			if _held(action):
+				_waiting_for_release.append(action)
 
 
 ## The device that asks to join with this event, or NO_DEVICE. Gamepads always join with A,
