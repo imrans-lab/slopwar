@@ -14,6 +14,7 @@ var _controls := Controls.new()
 var _settings := ConfigFile.new()
 var _robot_levels: Array[RobotProfile.Level] = [RobotProfile.Level.NORMAL, RobotProfile.Level.NORMAL]
 var _score: Array[int] = [0, 0]
+var _match_round := 0
 var _log := SessionLog.new()
 var _duel: Duel
 var _is_playing := false
@@ -185,16 +186,19 @@ func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
 	_refresh()
 
 
-func _save_settings() -> void:
+func _save_settings() -> Error:
 	var result := _settings.save(SETTINGS_FILE)
 	if result != OK:
 		push_warning("Could not save settings: " + error_string(result))
+	else:
+		_help.show_agent_save_status(true)
+	return result
 
 
 func _set_agent_access(enabled: bool) -> void:
 	_apply_agent_access(enabled)
 	_settings.set_value("agent", "enabled", enabled)
-	_save_settings()
+	_help.show_agent_save_status(_save_settings() == OK)
 	_refresh()
 
 
@@ -245,7 +249,7 @@ func _match_status() -> Dictionary:
 			ships[i]["robot_dials"] = robot.profile.dials()
 	var state := "paused" if get_tree().paused else "playing"
 	return {"state": state if _is_playing else "lobby", "score": _score.duplicate(), "ships": ships,
-		"round": _log.round_number() if _is_playing else 0, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
+		"round": _match_round, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
 
 
 ## Gives the device the first free seat.
@@ -332,6 +336,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 func _show_lobby() -> void:
 	_waiting_pads.clear()
 	_is_playing = false
+	_match_round = 0
 	_clear_seats()
 	_score.assign([0, 0])
 	_replace_duel()
@@ -360,6 +365,7 @@ func _replace_duel(reason: String = "lobby") -> void:
 
 
 func _next_round() -> void:
+	_match_round += 1
 	_replace_duel("next_round")
 	for i in _pilots.size():
 		if _pilots[i].device == Pilot.COMPUTER:

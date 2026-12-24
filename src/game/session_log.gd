@@ -72,10 +72,6 @@ func advance() -> int:
 	return _tick
 
 
-func round_number() -> int:
-	return _round
-
-
 func end_round(details: Dictionary) -> void:
 	flush_orders()
 	_mutex.lock()

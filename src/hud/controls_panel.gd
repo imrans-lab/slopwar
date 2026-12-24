@@ -19,6 +19,7 @@ var _levels: Array[RobotProfile.Level]
 var _desktop := false
 var _agent_enabled := false
 var _agent_status := "Off"
+var _agent_saved := true
 var _row := 0
 var _column := Controls.Column.GAMEPAD
 var _gamepad := -1
@@ -40,6 +41,12 @@ func show_agent_access(enabled: bool, status: String) -> void:
 	_agent_enabled = enabled
 	_agent_status = status
 	_refresh()
+
+
+func show_agent_save_status(saved: bool) -> void:
+	if _agent_saved != saved:
+		_agent_saved = saved
+		_refresh()
 
 
 func open(gamepad: int) -> void:
@@ -98,6 +105,8 @@ func _take(event: InputEvent) -> void:
 
 
 func _navigate(event: InputEvent) -> void:
+	if _row < 0 and event.is_echo():
+		return
 	var stick := Vector2.ZERO
 	if event is InputEventJoypadMotion:
 		var motion := event as InputEventJoypadMotion
@@ -148,8 +157,9 @@ func _refresh() -> void:
 	var robot_rows := ""
 	if _desktop:
 		var chosen := is_editing and _row == -_levels.size() - 1
+		var status := _agent_status if _agent_saved else _agent_status + ", not saved"
 		robot_rows += HEADING % "Agent access"
-		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % _agent_status)
+		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % status)
 	for i in _levels.size():
 		var level := RobotProfile.NAMES[_levels[i]]
 		var chosen := is_editing and _row == i - _levels.size()

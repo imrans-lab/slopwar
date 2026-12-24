@@ -94,7 +94,7 @@ func _read(client: Client) -> bool:
 	var status: int = reply["status"]
 	var payload: Dictionary = reply["body"]
 	var reason: String = reply["reason"]
-	var method: String = reply.get("method", client.headers.get("mcp-method", ""))
+	var method: String = reply.get("method", "")
 	_reply(client, status, payload, reason, method)
 	return true
 
