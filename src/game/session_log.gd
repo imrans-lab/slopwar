@@ -16,6 +16,7 @@ var _errors := 0
 var _round := 0
 var _tick := 0
 var _in_round := false
+var _longest_frame_usec := 0
 var _orders: Dictionary[String, Array] = {}
 var _last_orders: Dictionary[String, Array] = {}
 var _names := PackedStringArray()
@@ -55,6 +56,7 @@ func stop() -> void:
 
 func begin_round(details: Dictionary) -> void:
 	_last_orders.clear()
+	_longest_frame_usec = 0
 	_mutex.lock()
 	_round += 1
 	_tick = 0
@@ -104,10 +106,15 @@ func flush_orders() -> void:
 	_orders.clear()
 
 
+func note_frame(elapsed_usec: int) -> void:
+	_longest_frame_usec = maxi(_longest_frame_usec, elapsed_usec)
+
+
 func checkpoint(states: Array[Array]) -> void:
 	flush_orders()
 	event("round.checksum", {"checksum": JSON.stringify(states, "", true, true).sha256_text(),
-		"fps": Engine.get_frames_per_second()}, "DEBUG")
+		"fps": Engine.get_frames_per_second(), "longest_frame_ms": _longest_frame_usec / 1000.0}, "DEBUG")
+	_longest_frame_usec = 0
 
 
 func safe_text(text: String) -> String:

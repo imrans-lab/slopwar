@@ -17,6 +17,7 @@ var _pad_press_usec: Dictionary[int, int] = {}
 var _waiting_pads: Dictionary[int, int] = {}
 var _pad_names: Dictionary[int, String] = {}
 var _mark_until := 0
+var _frame_at := 0
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
@@ -26,6 +27,9 @@ var _mark_until := 0
 
 
 func _ready() -> void:
+	var refresh := DisplayServer.screen_get_refresh_rate()
+	if refresh > 0.0:
+		Engine.max_fps = roundi(refresh)
 	_log.start()
 	_controls.load_saved()
 	var screen := Vector2i.ZERO if DisplayServer.get_name() == "headless" else DisplayServer.screen_get_size()
@@ -96,6 +100,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	var frame_at := Time.get_ticks_usec()
+	if _frame_at != 0 and _is_playing and not get_tree().paused:
+		_log.note_frame(frame_at - _frame_at)
+	_frame_at = frame_at
 	if _mark.visible and Time.get_ticks_msec() >= _mark_until:
 		_mark.hide()
 	if _waiting_pads.is_empty():

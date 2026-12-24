@@ -17,6 +17,7 @@ Then follow the [contributor guide](CONTRIBUTOR.md) for the binary and test rule
 - Before every commit, stage it and run `python3 tools/check_fast.py`. It also scans the commits that a push would send.
 - `tools/check_scripts.py` asks Godot for every script warning. The project has none, so any warning fails.
 - Drive the changed feature in a running scratch copy as well. In its `project.godot`, set `config/use_custom_user_dir=true` and give `config/custom_user_dir_name` a unique name under `[application]` to isolate saved controls on every system.
+- Start every development run with `--audio-driver Dummy`, including runs under Xvfb and by subagents.
 - Feed input inside the game with `Input.parse_input_event`. Never create simulated gamepads through `/dev/uinput`: every program on the desktop receives them.
 - The owner plays from this checkout. Import, diagnose and build in a copy. Import here only to hand over a finished change, and only when the game is not running.
 
