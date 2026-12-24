@@ -9,7 +9,7 @@ const CHUNK := 2048
 const MAX_HEADER := 4096
 const MAX_BODY := 16384
 const DEADLINE_MS := 3000
-const PHRASES := {200: "OK", 400: "Bad Request", 403: "Forbidden", 404: "Not Found",
+const PHRASES := {200: "OK", 202: "Accepted", 400: "Bad Request", 403: "Forbidden", 404: "Not Found",
 	405: "Method Not Allowed", 408: "Request Timeout", 411: "Length Required", 413: "Content Too Large",
 	415: "Unsupported Media Type", 431: "Request Header Fields Too Large"}
 
@@ -94,7 +94,8 @@ func _read(client: Client) -> bool:
 	var status: int = reply["status"]
 	var payload: Dictionary = reply["body"]
 	var reason: String = reply["reason"]
-	_reply(client, status, payload, reason)
+	var method: String = reply.get("method", client.headers.get("mcp-method", ""))
+	_reply(client, status, payload, reason, method)
 	return true
 
 
@@ -146,16 +147,15 @@ func _refuse(client: Client, status: int, reason: String) -> void:
 	_reply(client, status, {"error": reason}, reason)
 
 
-func _reply(client: Client, status: int, payload: Dictionary, reason: String) -> void:
-	var body := JSON.stringify(payload).to_utf8_buffer()
+func _reply(client: Client, status: int, payload: Dictionary, reason: String, method: String = "") -> void:
+	var body := PackedByteArray() if status == 202 else JSON.stringify(payload).to_utf8_buffer()
 	var headers := "HTTP/1.1 %d %s\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %d\r\n" \
 		% [status, PHRASES[status], body.size()]
 	if status == 405:
 		headers += "Allow: POST\r\n"
 	client.output = (headers + "\r\n").to_ascii_buffer()
 	client.output.append_array(body)
-	var method := str(client.headers.get("mcp-method", ""))
-	if method not in ["server/discover", "tools/list", "tools/call"]:
+	if method not in ["server/discover", "tools/list", "tools/call", "initialize", "notifications/initialized"]:
 		method = "unknown"
 	_record.call(method, status, reason)
 

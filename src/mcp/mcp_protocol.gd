@@ -1,8 +1,9 @@
 extends RefCounted
-## Stateless MCP 2026-07-28 requests and responses, independent of sockets.
+## MCP request and response rules, independent of sockets.
 
 const Tools := preload("res://src/mcp/game_tools.gd")
 const VERSION := "2026-07-28"
+const LEGACY_VERSION := "2025-06-18"
 const META := "io.modelcontextprotocol/"
 
 
@@ -33,6 +34,42 @@ static func respond(headers: Dictionary[String, String], body: PackedByteArray, 
 	if not raw_meta is Dictionary:
 		return failure(400, -32602, "Expected an object in _meta", id)
 	var meta: Dictionary = raw_meta
+	var legacy: bool = not headers.has("mcp-method") and not meta.has(META + "protocolVersion") \
+		and (headers.get("mcp-protocol-version") == LEGACY_VERSION \
+		or (method == "initialize" and not headers.has("mcp-protocol-version")))
+	if legacy:
+		if method == "initialize" and id != null and params.get("protocolVersion") is String \
+				and params.get("capabilities") is Dictionary and params.get("clientInfo") is Dictionary:
+			return _result(method, id, {"protocolVersion": LEGACY_VERSION, "capabilities": {"tools": {}}, "serverInfo": identity})
+		if method == "notifications/initialized" and id == null:
+			return {"status": 202, "body": {}, "reason": "", "method": method}
+	else:
+		var error := _modern_error(headers, method, params, meta, id)
+		if not error.is_empty():
+			return error
+	if method not in ["server/discover", "tools/list", "tools/call"] or (legacy and method == "server/discover"):
+		return failure(404, -32601, "Method not found", id)
+	if id == null:
+		return failure(400, -32600, "Expected a request ID")
+	var result: Dictionary
+	match method:
+		"server/discover":
+			result = {"supportedVersions": [VERSION], "capabilities": {"tools": {}}, "ttlMs": 0, "cacheScope": "private"}
+		"tools/list":
+			result = {"tools": Tools.TOOLS}
+		"tools/call":
+			if params.get("name") != Tools.STATUS or params.get("arguments", {}) != {}:
+				return failure(400, -32602, "Use match_status with no arguments", id)
+			var current: Dictionary = snapshot.call()
+			result = Tools.status(current)
+	if not legacy:
+		result["resultType"] = "complete"
+		result["_meta"] = {META + "serverInfo": identity}
+	return _result(method, id, result)
+
+
+static func _modern_error(headers: Dictionary[String, String], method: String, params: Dictionary,
+		meta: Dictionary, id: Variant) -> Dictionary:
 	var version: Variant = meta.get(META + "protocolVersion")
 	if not headers.has("mcp-protocol-version") or headers.get("mcp-method") != method:
 		return failure(400, -32020, "Missing or mismatched MCP headers", id)
@@ -46,24 +83,11 @@ static func respond(headers: Dictionary[String, String], body: PackedByteArray, 
 	if version != VERSION:
 		return failure(400, -32022, "Unsupported protocol version", id,
 			{"supported": [VERSION], "requested": version})
-	if method not in ["server/discover", "tools/list", "tools/call"]:
-		return failure(404, -32601, "Method not found", id)
-	if id == null:
-		return failure(400, -32600, "Expected a request ID")
-	var result: Dictionary
-	match method:
-		"server/discover":
-			result = {"supportedVersions": [VERSION], "capabilities": {"tools": {}}, "ttlMs": 0, "cacheScope": "private"}
-		"tools/list":
-			result = {"tools": Tools.TOOLS}
-		"tools/call":
-			if params["name"] != Tools.STATUS or params.get("arguments", {}) != {}:
-				return failure(400, -32602, "Use match_status with no arguments", id)
-			var current: Dictionary = snapshot.call()
-			result = Tools.status(current)
-	result["resultType"] = "complete"
-	result["_meta"] = {META + "serverInfo": identity}
-	return {"status": 200, "body": {"jsonrpc": "2.0", "id": id, "result": result}, "reason": ""}
+	return {}
+
+
+static func _result(method: String, id: Variant, result: Dictionary) -> Dictionary:
+	return {"status": 200, "body": {"jsonrpc": "2.0", "id": id, "result": result}, "reason": "", "method": method}
 
 
 static func _header_name(value: String) -> String:
