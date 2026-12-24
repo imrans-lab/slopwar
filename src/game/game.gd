@@ -22,6 +22,7 @@ var _pad_press_usec: Dictionary[int, int] = {}
 var _waiting_pads: Dictionary[int, int] = {}
 var _pad_names: Dictionary[int, String] = {}
 var _mark_until := 0
+var _agent_notice_ships := 0
 var _frame_at := 0
 var _agent: RefCounted
 var _round_report: Dictionary = {}
@@ -96,6 +97,7 @@ func _input(event: InputEvent) -> void:
 			or (_controls.is_free(JOY_BUTTON_RIGHT_STICK) and _is_press(event, [], [JOY_BUTTON_RIGHT_STICK])):
 		_log.flush_orders()
 		if _log.event("mark"):
+			_agent_notice_ships = 0
 			_mark.text = "Marked"
 			_mark_until = Time.get_ticks_msec() + 850
 			_mark.show()
@@ -255,6 +257,8 @@ func _set_agent_robot(arguments: Dictionary) -> Dictionary:
 	var robot := _pilots[seat] as ComputerPilot
 	if robot == null and (_is_playing or _pilots[seat] != null):
 		return {"error": "Choose an existing robot or an empty lobby seat"}
+	if robot == null and _help.is_editing:
+		return {"error": "A person has Settings open. Try again soon."}
 	var profile := RobotProfile.new(_robot_levels[seat]) if robot == null else robot.profile.copy()
 	if arguments.has("level"):
 		var level := RobotProfile.NAMES.find(arguments["level"])
@@ -269,8 +273,12 @@ func _set_agent_robot(arguments: Dictionary) -> Dictionary:
 	else: robot.use_profile(profile)
 	var result := {"ship": letter, "robot_level": RobotProfile.NAMES[profile.level], "robot_dials": profile.dials()}
 	_log.event("robot.profile", result.merged({"source": "agent", "round": 0, "tick": 0}))
-	_mark.text = "Agent: ship %s dials changed" % "AB"[seat]
-	_mark_until = Time.get_ticks_msec() + 2000
+	var now := Time.get_ticks_msec()
+	if now >= _mark_until: _agent_notice_ships = 0
+	_agent_notice_ships |= 1 << seat
+	_mark.text = "Agent: dials changed on ships A and B" if _agent_notice_ships == 3 \
+		else "Agent: ship %s dials changed" % "AB"[seat]
+	_mark_until = now + 2000
 	_mark.show()
 	if _help.visible: _refresh()
 	return result

@@ -66,8 +66,10 @@ static func _dispatch(headers: Dictionary[String, String], request: Dictionary, 
 		"tools/call":
 			var name: Variant = params.get("name")
 			var raw_arguments: Variant = params.get("arguments", {})
-			if name not in [Tools.STATUS, Tools.SET_ROBOT, Tools.WAIT] or not raw_arguments is Dictionary:
-				return failure(400, -32602, "Unknown tool or invalid arguments", id)
+			if name not in [Tools.STATUS, Tools.SET_ROBOT, Tools.WAIT]:
+				return failure(400, -32602, "Unknown tool", id)
+			if not raw_arguments is Dictionary:
+				return failure(400, -32602, "arguments must be an object", id)
 			var arguments: Dictionary = raw_arguments
 			if name != Tools.SET_ROBOT and not arguments.is_empty():
 				return failure(400, -32602, "This tool takes no arguments", id)
