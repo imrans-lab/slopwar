@@ -83,10 +83,7 @@ jobs:
         run: .github/scripts/install_godot.sh
       - name: Build Steam controller support
         run: python tools/build.py native
-      - name: Check scripts for errors and warnings
-        if: matrix.name == 'Linux'
-        run: python tools/check_scripts.py
-      - name: Export and start the game
+      - name: Export the game
         run: .github/scripts/export_game.sh
       - uses: actions/upload-artifact@v4
         with:

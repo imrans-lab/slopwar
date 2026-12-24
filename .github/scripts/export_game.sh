@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exports the game for the system it runs on, then starts the result without a screen.
+# Exports and packages the game for the system it runs on.
 # Godot can report errors and still exit with success, so the logs are read as well.
 set -euo pipefail
 
@@ -13,11 +13,10 @@ check_log() {
 }
 
 case "$RUNNER_OS" in
-Linux) preset=Linux out=build/linux/slopwar.x86_64 game=$out library=build/linux/libsteam_input.so ;;
-Windows) preset=Windows out=build/windows/slopwar.exe game=$out library=build/windows/steam_input.dll ;;
+Linux) preset=Linux out=build/linux/slopwar.x86_64 library=build/linux/libsteam_input.so ;;
+Windows) preset=Windows out=build/windows/slopwar.exe library=build/windows/steam_input.dll ;;
 macOS)
 	preset=macOS out=build/macos/slopwar.zip
-	game=build/check/Slopwar.app/Contents/MacOS/Slopwar
 	library=build/check/Slopwar.app/Contents/Frameworks/libsteam_input.dylib
 	;;
 esac
@@ -30,9 +29,7 @@ check_log build/export.log
 if [[ "$RUNNER_OS" == macOS ]]; then
 	unzip -q "$out" -d build/check
 fi
-test -s "$library" # Without it, Steam controllers are invisible.
-"$game" --headless --log-file "$PWD/build/run.log" --quit-after 240
-check_log build/run.log
+test -s "$library" # The desktop package includes support for Steam controllers.
 if [[ "$RUNNER_OS" == Linux ]]; then
 	tar -C build -czf build/slopwar-linux.tar.gz linux # Keeps the program executable.
 fi

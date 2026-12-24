@@ -42,7 +42,7 @@ support for that by itself, so the game does not have to be started from Steam.
 
 Ship models, sound effects and the Steam helper library are built from source and are not in git.
 You need [Godot 4.6.2](https://godotengine.org/download/archive/4.6.2-stable/), Blender 5.2, Python 3.12
-and a C compiler.
+and a C compiler. On Windows, put x86-64 MinGW-w64 GCC on your `PATH`.
 
 ```sh
 python3 -m pip install -r tools/requirements.txt

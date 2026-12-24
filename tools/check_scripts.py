@@ -77,7 +77,7 @@ def scan(project: Path, env: dict[str, str], log: Path) -> tuple[list[str], int]
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    scripts = sorted((project / "src").rglob("*.gd"))
+    scripts = sorted(script for script in project.rglob("*.gd") if ".godot" not in script.relative_to(project).parts)
     problems = []
     with log.open("w") as out:
         editor = subprocess.Popen([GODOT, "--headless", "--editor", "--path", str(project), "--lsp-port", str(port)],
@@ -89,7 +89,7 @@ def scan(project: Path, env: dict[str, str], log: Path) -> tuple[list[str], int]
             for script in scripts:
                 uri = script.as_uri()
                 server.send("textDocument/didOpen", {"textDocument": {
-                    "uri": uri, "languageId": "gdscript", "version": 1, "text": script.read_text()}})
+                    "uri": uri, "languageId": "gdscript", "version": 1, "text": script.read_text(encoding="utf-8")}})
                 problems += [f"{script.relative_to(project)}:{found['range']['start']['line'] + 1}: {found['message']}"
                              for found in server.diagnostics(uri)]
         finally:
@@ -104,6 +104,10 @@ def main() -> None:
         project = work / "project"
         shutil.copytree(ROOT, project, ignore=shutil.ignore_patterns(".git", ".godot", "build"))
         env = os.environ | {f"XDG_{kind}_HOME": str(work / kind.lower()) for kind in ("DATA", "CONFIG", "CACHE")}
+        if sys.platform == "darwin":
+            env["HOME"] = str(work / "home")
+        elif os.name == "nt":
+            env.update(APPDATA=str(work / "appdata"), LOCALAPPDATA=str(work / "localappdata"))
         done = subprocess.run([GODOT, "--headless", "--path", str(project), "--import"], env=env, check=False,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         problems = [line for line in done.stdout.splitlines() if re.search(r"\b(ERROR|WARNING):", line)]

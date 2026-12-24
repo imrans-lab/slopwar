@@ -14,7 +14,6 @@ CHECKS = {
     "scripts": [sys.executable, "tools/check_scripts.py"],
     "python": [sys.executable, "-m", "ruff", "check"],
     "staged secrets": ["gitleaks", "git", "--staged", "--no-banner", "--redact", "."],
-    "unpushed secrets": ["gitleaks", "git", "--log-opts=origin/main..HEAD", "--no-banner", "--redact", "."],
 }
 
 
@@ -24,6 +23,28 @@ def run(command: list[str]) -> tuple[bool, str]:
     except OSError as error:
         return False, str(error)
     return done.returncode == 0, done.stdout
+
+
+def check_staging() -> bool:
+    """The content checks read the working tree, which must match the index."""
+    clean = True
+    checks = (
+        ("Unstaged tracked files. Stage their intended contents first.",
+         ["git", "diff", "--name-only", "-z", "--", ".", ":(exclude)docs/slopwar.dct"]),
+        ("Untracked files. Stage intended files or ignore generated files.",
+         ["git", "ls-files", "--others", "--exclude-standard", "-z"]),
+    )
+    for message, command in checks:
+        ok, output = run(command)
+        if not ok:
+            print(f"Could not check the staging area: {output}")
+            return False
+        if output:
+            clean = False
+            print(message)
+            for path in output.rstrip("\0").split("\0"):
+                print(f"  {path!r}")
+    return clean
 
 
 def foreign_binaries() -> tuple[bool, str]:
@@ -37,8 +58,15 @@ def foreign_binaries() -> tuple[bool, str]:
 
 def main() -> None:
     started = time.monotonic()
+    if not check_staging():
+        sys.exit(1)
+    has_origin, _ = run(["git", "show-ref", "--verify", "--quiet", "refs/remotes/origin/main"])
+    log_range = "origin/main..HEAD" if has_origin else "--all"
+    checks = CHECKS | {
+        "unpushed secrets": ["gitleaks", "git", f"--log-opts={log_range}", "--no-banner", "--redact", "."],
+    }
     with ThreadPoolExecutor() as pool:
-        waiting = {name: pool.submit(run, command) for name, command in CHECKS.items()}
+        waiting = {name: pool.submit(run, command) for name, command in checks.items()}
         waiting["binaries"] = pool.submit(foreign_binaries)
         results = {name: job.result() for name, job in waiting.items()}
     for name, (passed, output) in results.items():
