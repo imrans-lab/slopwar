@@ -2,7 +2,8 @@ class_name Field
 extends RefCounted
 ## The flat play field: its size, its black hole, and how it maps to the 3D scene.
 
-const SIZE := Vector2(37.0, 20.8)  ## Leaving one edge brings you back at the opposite one.
+const HEIGHT := 20.8
+const SIZE := Vector2(37.0, HEIGHT)  ## Leaving one edge brings you back at the opposite one.
 const HORIZON := 2.6
 const GRAVITY := 143.0
 const CROSSING_TIME := 5.0  ## Seconds to cross the screen at top speed.

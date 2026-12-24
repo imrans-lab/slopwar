@@ -59,7 +59,7 @@ static func _dispatch(headers: Dictionary[String, String], request: Dictionary, 
 		"server/discover":
 			result = {"supportedVersions": [VERSION], "capabilities": {"tools": {}}, "ttlMs": 0, "cacheScope": "private"}
 		"tools/list":
-			result = {"tools": Tools.TOOLS}
+			result = {"tools": Tools.catalog}
 			if not legacy:
 				result["ttlMs"] = 0
 				result["cacheScope"] = "private"

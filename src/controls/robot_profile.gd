@@ -7,6 +7,7 @@ enum Weapon { BOTH, MISSILE, BEAM, NONE }
 
 const NAMES: Array[String] = ["Easy", "Normal", "Hard", "Extreme"]
 const WEAPONS: Array[String] = ["both", "missile", "beam", "none"]
+const MIN_PAUSE := 0
 const MAX_PAUSE := 1200  ## Ten seconds at the game's 120 Hz physics rate.
 
 var level: Level
@@ -16,7 +17,7 @@ var danger_ticks := 6
 var weapon := Weapon.BOTH
 var fire_pause := Vector2i(70, 190):
 	set(value):
-		var first := clampi(value.x, 0, MAX_PAUSE)
+		var first := clampi(value.x, MIN_PAUSE, MAX_PAUSE)
 		fire_pause = Vector2i(first, clampi(value.y, first, MAX_PAUSE))
 var distance := 9.0:
 	set(value): distance = _bounded(&"distance", value)
@@ -87,16 +88,16 @@ func apply_dials(changes: Dictionary) -> String:
 				if not value is bool: return "dodge must be true or false"
 				dodge = value
 			"fire_pause":
-				if not _valid_pause(value): return "fire_pause needs two ordered integer ticks from 0 to %d" % MAX_PAUSE
+				if not _valid_pause(value): return "fire_pause needs two ordered integer ticks from %d to %d" % [MIN_PAUSE, MAX_PAUSE]
 				var ticks: Array = value
 				var first: float = ticks[0]
 				var last: float = ticks[1]
 				fire_pause = Vector2i(int(first), int(last))
 			_:
-				var bounds := _bounds(dial)
-				if bounds == Vector2.ZERO: return "Unknown dial. Use " + ", ".join(PackedStringArray(dials().keys()))
-				if not (value is int or value is float) or not (value >= bounds.x and value <= bounds.y):
-					return "%s must be between %s and %s" % [dial, bounds.x, bounds.y]
+				var bounds := dial_bounds(dial)
+				if bounds.is_empty(): return "Unknown dial. Use " + ", ".join(PackedStringArray(dials().keys()))
+				if not (value is int or value is float) or not (value >= bounds[0] and value <= bounds[1]):
+					return "%s must be between %.1f and %.1f" % [dial, bounds[0], bounds[1]]
 				set(dial, value)
 	return ""
 
@@ -106,20 +107,20 @@ static func _valid_pause(value: Variant) -> bool:
 	var ticks: Array = value
 	if ticks.size() != 2: return false
 	for tick: Variant in ticks:
-		if not (tick is int or tick is float) or not (tick >= 0 and tick <= MAX_PAUSE): return false
+		if not (tick is int or tick is float) or not (tick >= MIN_PAUSE and tick <= MAX_PAUSE): return false
 		var count: float = tick
 		if floorf(count) != count: return false
 	return ticks[0] <= ticks[1]
 
 
-static func _bounds(dial: String) -> Vector2:
+static func dial_bounds(dial: String) -> Array[float]:
 	match dial:
-		"distance": return Vector2(0.0, Field.SIZE.length())
-		"hole_margin": return Vector2(Field.HORIZON, Field.SIZE.y / 2.0)
-		"energy_reserve", "shield_goal", "jump_below": return Vector2(0.0, ShipState.FULL_POOL)
-	return Vector2.ZERO
+		"distance": return [0.0, floorf(Field.SIZE.length() * 10.0) / 10.0]
+		"hole_margin": return [Field.HORIZON, Field.HEIGHT / 2.0]
+		"energy_reserve", "shield_goal", "jump_below": return [0.0, ShipState.FULL_POOL]
+	return []
 
 
 static func _bounded(dial: String, value: float) -> float:
-	var bounds := _bounds(dial)
-	return clampf(value, bounds.x, bounds.y)
+	var bounds := dial_bounds(dial)
+	return clampf(value, bounds[0], bounds[1])
