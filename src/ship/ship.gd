@@ -36,6 +36,7 @@ const URGENT_GAP := 0.8  ## At zero shield, when the next hit is fatal.
 @export var debris_colour := Color.GRAY
 @export var glow_colour := Color.WHITE
 
+var field: Field
 var body: GravityWell.Body
 var shield := START_SHIELD
 var energy := START_ENERGY
@@ -44,7 +45,6 @@ var transferring := 0  ## 1 while energy feeds the shield, -1 the other way.
 var is_dead := false
 var is_falling := false
 var jump := HyperspaceJump.new()
-var _field: Field
 var _flames: Node3D
 var _thrusting := false
 var _jump_held := false
@@ -74,8 +74,8 @@ func _ready() -> void:
 	visible = false
 
 
-func launch(field: Field, at: Vector2, velocity: Vector2) -> void:
-	_field = field
+func launch(space: Field, at: Vector2, velocity: Vector2) -> void:
+	field = space
 	body = GravityWell.Body.new(at, velocity)
 	facing = velocity.angle()
 	visible = true
@@ -95,7 +95,7 @@ func is_moving() -> bool:
 
 
 func fly(orders: Orders, delta: float) -> void:
-	var own := delta * (1.0 if jump.is_away() else _field.well.rate(body.position))
+	var own := delta * (1.0 if jump.is_away() else field.well.rate(body.position))
 	_beam_left -= delta
 	_bubble_left -= delta
 	_thrusting = false
@@ -120,17 +120,25 @@ func fly(orders: Orders, delta: float) -> void:
 		_thrusting = true
 		energy -= THRUST_COST * own
 		body.velocity += nose() * THRUST * own
-	if orders.missile and body.clock >= _missile_at and energy >= SHOT_COST:
+	if orders.missile and is_missile_ready():
 		energy -= SHOT_COST
 		_missile_at = body.clock + MISSILE_RELOAD
 		fired_missile.emit()
 		sounded.emit("missile")
-	if orders.beam and body.clock >= _beam_at and energy >= SHOT_COST:
+	if orders.beam and is_beam_ready():
 		energy -= SHOT_COST
 		_beam_at = body.clock + BEAM_RELOAD
 		_beam_left = BEAM_TIME
 		_beam_landed = false
 		sounded.emit("beam")
+
+
+func is_missile_ready() -> bool:
+	return body.clock >= _missile_at and energy >= SHOT_COST
+
+
+func is_beam_ready() -> bool:
+	return body.clock >= _beam_at and energy >= SHOT_COST
 
 
 func _transfer(way: int, own: float) -> void:
@@ -225,7 +233,7 @@ func show_now(target: Ship, delta: float) -> void:
 	var ahead := Field.to_scene(nose())
 	_hull.position = at
 	_hull.basis = Basis.looking_at(ahead).scaled(Vector3.ONE * SCALE)
-	jump.redshift(_field.reddening(body.position), 0.0)
+	jump.redshift(field.reddening(body.position), 0.0)
 	jump.show_at(_hull, at, ahead)
 	_flames.visible = _thrusting or jump.engines_lit()
 	_strobe.visible = fmod(body.clock, 1.0) < 0.16 and not jump.is_cut()

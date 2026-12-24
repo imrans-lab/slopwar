@@ -7,7 +7,7 @@ It is a new game. It uses no code, art or sound from any earlier Spacewar.
 
 ## Play
 
-Two players, one screen. Press **A** on a gamepad (or **E** or **numpad 9**) to join. The match
+Two players, one screen. Either ship, or both, can be played by the computer. Press **A** on a gamepad (or **E** or **numpad 9**) to join. The match
 starts when both ships have a player.
 
 | | Gamepad | Keyboard, left | Numpad |
@@ -19,6 +19,7 @@ starts when both ships have a player.
 | Hyperspace | B | X | 2 |
 | Energy to shield | Left bumper | C | 3 |
 | Shield to energy | Right bumper | Z | 1 |
+| Computer player | Y | F3: ship A | F4: ship B |
 | Pause | Start | Esc | |
 
 - A hit with no shield left destroys you. So does touching the black hole.
@@ -61,7 +62,7 @@ request. The macOS build is not notarized, so macOS asks you to allow it in Priv
 | `src/ship` | Ships and missiles |
 | `src/space` | The play field, gravity, slowed time and the black hole |
 | `src/effects` | Hyperspace, explosions, red-shift and shields |
-| `src/controls` | Gamepads and keyboard |
+| `src/controls` | Gamepads, keyboard and the computer player |
 | `src/hud` | Shield and energy bars |
 | `src/steam_input` | The Steam controller helper (C) |
 | `assets` | Music, and the scripts that make the models and sounds |

@@ -9,7 +9,7 @@ const HIT_RADIUS := 1.1
 const SHIELD_RADIUS := 1.5
 const BUMP_RADIUS := 1.7  ## Ships closer than this bounce off each other.
 const BUMP_DAMAGE := 4.0
-const START_DISTANCE := 11.0
+const START_DISTANCE := 9.0  ## The whole orbit must fit the screen, or wrapping round an edge spoils it.
 const SUBSTEPS := 2
 const VERDICT_DELAY := 2.5  ## Leaves time for the survivor to be lost as well.
 const LOUD: Array[String] = ["alarm", "explode", "horizon", "swallow"]  ## The music dips under these.
@@ -30,6 +30,7 @@ var _is_decided := false
 
 
 func _ready() -> void:
+	_dice.randomize()
 	for i in _ships.size():
 		var ship := _ships[i]
 		ship.sounded.connect(func(label: String) -> void: _sound(label, ship.body.position))
@@ -61,7 +62,7 @@ func _physics_process(delta: float) -> void:
 		if not ship.jump.is_busy() and _field.is_captured(ship.body.position):
 			ship.fall()
 			continue
-		ship.fly(_pilots[i].read(), delta)
+		ship.fly(_pilots[i].read(ship, _ships[1 - i], _missiles), delta)
 	_bump()
 	for i in _ships.size():
 		_ships[i].strike_with_beam(_ships[1 - i])

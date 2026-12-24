@@ -6,13 +6,14 @@ extends RefCounted
 const LEFT_KEYS := -1
 const RIGHT_KEYS := -2
 const NO_DEVICE := -3
+const COMPUTER := -4
 const STICK_DEAD_ZONE := 0.25
 const TRIGGER_PRESSED := 0.3
 ## Order: turn left, turn right, thrust, missile, beam, hyperspace, energy to shield, shield to energy.
 const LEFT_LAYOUT: Array[Key] = [KEY_A, KEY_D, KEY_S, KEY_E, KEY_Q, KEY_X, KEY_C, KEY_Z]
 const RIGHT_LAYOUT: Array[Key] = [KEY_KP_4, KEY_KP_6, KEY_KP_5, KEY_KP_9, KEY_KP_7, KEY_KP_2, KEY_KP_3, KEY_KP_1]
 
-var device: int  ## A gamepad number, LEFT_KEYS or RIGHT_KEYS.
+var device: int  ## A gamepad number, LEFT_KEYS, RIGHT_KEYS or COMPUTER.
 
 
 func _init(source: int) -> void:
@@ -34,7 +35,8 @@ static func joining_device(event: InputEvent) -> int:
 	return NO_DEVICE
 
 
-func read() -> Orders:
+## People see the screen for themselves. Only the computer uses these arguments.
+func read(_me: Ship, _enemy: Ship, _missiles: Array[Missile]) -> Orders:
 	if device >= 0:
 		return _read_pad()
 	return _read_keys(LEFT_LAYOUT if device == LEFT_KEYS else RIGHT_LAYOUT)

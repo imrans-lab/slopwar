@@ -30,6 +30,12 @@ func _input(event: InputEvent) -> void:
 	var device := Pilot.joining_device(event)
 	if device != Pilot.NO_DEVICE and null in _pilots:
 		_seat(device)
+	elif _is_press(event, [KEY_F3], []):
+		_seat_computer(0)
+	elif _is_press(event, [KEY_F4], []):
+		_seat_computer(1)
+	elif _is_press(event, [], [JOY_BUTTON_Y]):
+		_seat_computer(_pilots.find(null))
 	elif _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
 	elif _is_press(event, [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START]):
@@ -55,6 +61,12 @@ func _is_press(event: InputEvent, keys: Array[Key], buttons: Array[JoyButton]) -
 	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index in buttons
 
 
+## Lets the computer play the ship, if nobody has it yet.
+func _seat_computer(seat: int) -> void:
+	if seat >= 0 and _pilots[seat] == null:
+		_fill(seat, ComputerPilot.new())
+
+
 ## Gives the device the first free seat.
 func _seat(device: int) -> void:
 	for pilot in _pilots:
@@ -70,7 +82,12 @@ func _seat(device: int) -> void:
 	if device >= 0:
 		_last_seat_ms = now
 		_last_seat_was_steam = is_steam
-	_pilots[_pilots.find(null)] = Pilot.new(device)
+	_fill(_pilots.find(null), Pilot.new(device))
+
+
+## The match starts, or goes on, when both seats are taken.
+func _fill(seat: int, pilot: Pilot) -> void:
+	_pilots[seat] = pilot
 	if null not in _pilots:
 		get_tree().paused = false
 		if not _is_playing:

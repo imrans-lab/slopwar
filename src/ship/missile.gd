@@ -20,11 +20,16 @@ var _falling := -1.0  ## Seconds since the horizon caught it, or -1.
 func _init(field: Field, firing: Ship) -> void:
 	_field = field
 	_owner = firing
-	var nose := firing.nose()
-	var start := firing.body
-	body = GravityWell.Body.new(start.position + nose * Ship.NOSE, nose * (SPEED + maxf(0.0, start.velocity.dot(nose))))
+	body = launched_from(firing, firing.nose())
 	_skins = HullSkin.dress(_model)
 	add_child(_model)
+
+
+## Where a missile fired along `nose` starts, and how fast.
+static func launched_from(firing: Ship, nose: Vector2) -> GravityWell.Body:
+	var start := firing.body
+	return GravityWell.Body.new(start.position + nose * Ship.NOSE,
+		nose * (SPEED + maxf(0.0, start.velocity.dot(nose))))
 
 
 func can_hit(ship: Ship) -> bool:
