@@ -2,6 +2,18 @@
 
 [README.md](README.md) explains how to build and run the game, and where things are.
 
+## Docket
+
+Work is tracked in [Docket](https://github.com/imrans-lab/docket), a free tracker for people and AI agents. Install it from its Releases page and open `docs/slopwar.dct`. It also serves the project to AI agents over MCP, and its README shows how to connect one.
+
+These items explain how work is done here. Search for their titles:
+
+- Slopwar engineering policy
+- Slopwar language rules: GDScript, Python and C
+- Slopwar decision rubric
+
+Create an item before you start a change. Outside contributors work in a fork and open a pull request.
+
 ## Before a commit
 
 ```sh

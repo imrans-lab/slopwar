@@ -3,9 +3,8 @@
 Usage: python3 tools/check_scripts.py     (after tools/build.py; set GODOT if it is not on the path)
 
 Only the editor produces GDScript warnings, so this starts one without a screen and asks its
-language server about every script. The technique is GATE-W's, from the Minerva project, which
-allows old warnings. This project has none, so any warning fails. Which warnings count is set
-under [debug] in project.godot. It works on a temporary copy with its own editor settings.
+language server about every script. The project has no warnings, so any warning fails. Which
+warnings count is set under [debug] in project.godot. It works on a temporary copy with its own editor settings.
 """
 import json
 import os
