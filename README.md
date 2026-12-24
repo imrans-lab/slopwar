@@ -51,8 +51,7 @@ godot --headless --path . --import
 godot --path .
 ```
 
-Before committing, run `python3 tools/check_scripts.py`. It fails on any script error or warning, and
-the pipeline runs it too.
+To change the game, read [CONTRIBUTOR.md](CONTRIBUTOR.md) first.
 
 GitHub Actions builds the game for Linux, Windows and macOS on every push to `main` and every pull
 request. The macOS build is not notarized, so macOS asks you to allow it in Privacy & Security first.
@@ -69,7 +68,7 @@ request. The macOS build is not notarized, so macOS asks you to allow it in Priv
 | `src/hud` | Shield and energy bars |
 | `src/steam_input` | The Steam controller helper (C) |
 | `assets` | Music, and the scripts that make the models and sounds |
-| `tools` | The build script and the script check |
+| `tools` | The build script and the checks |
 | `docs` | The project's Docket file, which tracks its work |
 
 ## License
