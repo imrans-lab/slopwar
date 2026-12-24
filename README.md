@@ -14,8 +14,8 @@ starts when both ships have a player.
 |---|---|---|---|
 | Turn | Left stick or D-pad | A D | Numpad 4 6 |
 | Thrust | A | S | Numpad 5 |
-| Missile | Left trigger | E | Numpad 9 |
-| Beam | Right trigger | Q | Numpad 7 |
+| Missile | Right trigger | E | Numpad 9 |
+| Beam | Left trigger | Q | Numpad 7 |
 | Hyperspace | B | X | Numpad 2 |
 | Energy to shield | Left bumper | C | Numpad 3 |
 | Shield to energy | Right bumper | Z | Numpad 1 |

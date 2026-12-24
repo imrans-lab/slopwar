@@ -33,7 +33,7 @@ var _codes: Array[PackedInt32Array] = _defaults()
 static func _defaults() -> Array[PackedInt32Array]:
 	return [
 		PackedInt32Array([AXIS + 2 * JOY_AXIS_LEFT_X, AXIS + 2 * JOY_AXIS_LEFT_X + 1, JOY_BUTTON_A,
-			AXIS + 2 * JOY_AXIS_TRIGGER_LEFT + 1, AXIS + 2 * JOY_AXIS_TRIGGER_RIGHT + 1, JOY_BUTTON_B,
+			AXIS + 2 * JOY_AXIS_TRIGGER_RIGHT + 1, AXIS + 2 * JOY_AXIS_TRIGGER_LEFT + 1, JOY_BUTTON_B,
 			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]),
 		PackedInt32Array([KEY_A, KEY_D, KEY_S, KEY_E, KEY_Q, KEY_X, KEY_C, KEY_Z]),
 		PackedInt32Array([KEY_KP_4, KEY_KP_6, KEY_KP_5, KEY_KP_9, KEY_KP_7, KEY_KP_2, KEY_KP_3, KEY_KP_1]),
