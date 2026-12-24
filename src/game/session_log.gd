@@ -5,6 +5,7 @@ extends Logger
 const FOLDER := "user://logs/sessions"
 const KEEP := 20
 const ERROR_LIMIT := 200
+const ORDER_FIELDS := ["tick", "turn", "thrust", "missile", "beam", "hyperspace", "transfer"]
 
 var _file: FileAccess
 var _mutex := Mutex.new()
@@ -14,14 +15,16 @@ var _errors := 0
 var _round := 0
 var _tick := 0
 var _in_round := false
+var _orders: Dictionary[String, Array] = {}
+var _last_orders: Dictionary[String, Array] = {}
 var _names := PackedStringArray()
 # Keep Godot's resource paths, but drop machine paths from free-form diagnostics.
-var _paths := RegEx.create_from_string(r"""(?<![\w.:/])(?:[A-Za-z]:/|/+)[^\r\n"'<>]*""")
+var _paths := RegEx.create_from_string(r"""(?<![\w.:/])(?:file:/+|[A-Za-z]:/|/+)[^\r\n"'<>]*""")
 
 
-func start(details: Dictionary) -> void:
-	for key: String in ["USER", "USERNAME", "LOGNAME"]:
-		var account := OS.get_environment(key)
+func start() -> void:
+	for key: String in ["USER", "USERNAME", "LOGNAME", "HOME", "USERPROFILE"]:
+		var account := OS.get_environment(key).replace("\\", "/").trim_suffix("/").get_file()
 		if not account.is_empty() and account not in _names:
 			_names.append(account)
 	if DirAccess.make_dir_recursive_absolute(FOLDER) != OK:
@@ -34,10 +37,8 @@ func start(details: Dictionary) -> void:
 		_warn_unavailable()
 		return
 	_prune(name)
-	event("session.start", details)
-	if _file != null:
-		OS.add_logger(self)
-		_registered = true
+	OS.add_logger(self)
+	_registered = true
 
 
 func stop() -> void:
@@ -51,6 +52,7 @@ func stop() -> void:
 
 
 func begin_round(details: Dictionary) -> void:
+	_last_orders.clear()
 	_mutex.lock()
 	_round += 1
 	_tick = 0
@@ -59,13 +61,15 @@ func begin_round(details: Dictionary) -> void:
 	_mutex.unlock()
 
 
-func advance() -> void:
+func advance() -> int:
 	_mutex.lock()
 	_tick += 1
 	_mutex.unlock()
+	return _tick
 
 
 func end_round(details: Dictionary) -> void:
+	flush_orders()
 	_mutex.lock()
 	if _in_round:
 		_write("round.end", details, "INFO")
@@ -73,16 +77,42 @@ func end_round(details: Dictionary) -> void:
 	_mutex.unlock()
 
 
-func event(kind: String, details: Dictionary = {}, severity: String = "INFO") -> void:
+func event(kind: String, details: Dictionary = {}, severity: String = "INFO") -> bool:
 	_mutex.lock()
 	_write(kind, details, severity)
+	var written := _file != null
 	_mutex.unlock()
+	return written
+
+
+## Only the match thread touches order batches.
+func capture_orders(ship: String, orders: Orders) -> void:
+	var values := [orders.turn, orders.thrust, orders.missile, orders.beam, orders.hyperspace, orders.transfer]
+	if _last_orders.has(ship) and _last_orders[ship] == values:
+		return
+	_last_orders[ship] = values
+	if not _orders.has(ship):
+		_orders[ship] = []
+	_orders[ship].append([_tick] + values)
+
+
+func flush_orders() -> void:
+	for ship: String in _orders:
+		event("ship.orders", {"ship": ship, "changes": _orders[ship]}, "DEBUG")
+	_orders.clear()
+
+
+func checkpoint(states: Array) -> void:
+	flush_orders()
+	event("round.checksum", {"checksum": JSON.stringify(states, "", true, true).sha256_text()}, "DEBUG")
 
 
 func safe_text(text: String) -> String:
+	_mutex.lock()
 	var safe := _paths.sub(text.replace("\\", "/"), "<path>", true)
 	for account in _names:
 		safe = safe.replacen(account, "<user>")
+	_mutex.unlock()
 	return safe
 
 

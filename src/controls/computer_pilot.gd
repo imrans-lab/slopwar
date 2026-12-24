@@ -4,6 +4,8 @@ extends Pilot
 ## treats them the same way. Its aim wobbles and it pauses between shots, so it can be beaten.
 ## Looking ahead is costly, so each kind of look runs only every few ticks.
 
+signal plan_changed(plan: String)
+
 const LOOK := 1.0 / 15.0  ## Seconds between the points of a predicted path.
 const DANGER_LOOKS := 45  ## 3 seconds of coasting.
 const AIM_LOOKS := 60  ## 4 seconds of missile flight.
@@ -21,6 +23,8 @@ const RESERVE := Ship.JUMP_COST + 2.0
 const LOW_SHIELD := 14.0
 const GOOD_SHIELD := 24.0
 
+var round_seed: int
+var _plan := ""
 var _tick := 0
 var _dice := RandomNumberGenerator.new()
 var _wobble := 0.0
@@ -33,9 +37,10 @@ var _try := 0
 var _has_lead := false
 
 
-func _init() -> void:
+func _init(pilot_seed: int) -> void:
 	super(COMPUTER, null)
-	_dice.randomize()
+	round_seed = pilot_seed
+	_dice.seed = pilot_seed
 
 
 func read(me: Ship, enemy: Ship, missiles: Array[Missile]) -> Orders:
@@ -46,17 +51,28 @@ func read(me: Ship, enemy: Ship, missiles: Array[Missile]) -> Orders:
 	orders.transfer = _choose_transfer(me)
 	if me.jump.is_busy():
 		_must_jump = false
+		_set_plan("jump")
 		return orders
 	if _tick % 6 == 0:
 		_must_jump = _is_doomed(me) or (me.shield < LOW_SHIELD and _is_about_to_be_hit(me, missiles))
 		_climb = _escape(me)
 	orders.hyperspace = _must_jump and me.energy >= Ship.JUMP_COST
+	var next := "coast"
 	if _climb != Vector2.ZERO:
+		next = "climb"
 		_steer(orders, me, _climb.angle())
 		orders.thrust = absf(angle_difference(me.facing, _climb.angle())) < 0.7
 	elif enemy.is_here():
+		next = "attack"
 		_attack(orders, me, enemy)
+	_set_plan("jump" if orders.hyperspace else next)
 	return orders
+
+
+func _set_plan(next: String) -> void:
+	if next != _plan:
+		_plan = next
+		plan_changed.emit(next)
 
 
 func _steer(orders: Orders, me: Ship, heading: float) -> void:

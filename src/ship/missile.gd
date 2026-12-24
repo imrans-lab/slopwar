@@ -10,8 +10,8 @@ const ARMING_TIME := 0.5  ## Until then it cannot hit the ship that fired it.
 const DAMAGE := 4.0
 
 var body: GravityWell.Body
+var fired_by: Ship
 var _field: Field
-var _owner: Ship
 var _model: Node3D = MODEL.instantiate()
 var _skins: Array[ShaderMaterial] = []
 var _falling := -1.0  ## Seconds since the horizon caught it, or -1.
@@ -19,7 +19,7 @@ var _falling := -1.0  ## Seconds since the horizon caught it, or -1.
 
 func _init(field: Field, firing: Ship) -> void:
 	_field = field
-	_owner = firing
+	fired_by = firing
 	body = launched_from(firing, firing.nose())
 	_skins = HullSkin.dress(_model)
 	add_child(_model)
@@ -33,7 +33,7 @@ static func launched_from(firing: Ship, nose: Vector2) -> GravityWell.Body:
 
 
 func can_hit(ship: Ship) -> bool:
-	return _falling < 0.0 and (ship != _owner or body.clock > ARMING_TIME)
+	return _falling < 0.0 and (ship != fired_by or body.clock > ARMING_TIME)
 
 
 ## Returns true at the moment the horizon catches it.

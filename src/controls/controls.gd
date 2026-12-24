@@ -3,6 +3,8 @@ extends RefCounted
 ## Which button, stick, trigger or key does what. Players can change it, and it is saved.
 ## The keyboard defaults are the keys of the 1985 Spacewar.
 
+signal changed
+
 enum Action { TURN_LEFT, TURN_RIGHT, THRUST, MISSILE, BEAM, HYPERSPACE, TO_SHIELD, TO_ENERGY }
 enum Column { GAMEPAD, LEFT_KEYS, RIGHT_KEYS }
 
@@ -53,11 +55,13 @@ func assign(column: Column, action: Action, new_code: int) -> void:
 			_codes[other][place] = old_code
 	_codes[column][action] = new_code
 	_save()
+	changed.emit()
 
 
 func reset() -> void:
 	_codes = _defaults()
 	_save()
+	changed.emit()
 
 
 func label(column: Column, action: Action) -> String:
@@ -110,6 +114,10 @@ func strength(device: int, column: Column, action: Action) -> float:
 ## True when no action uses this gamepad button.
 func is_free(button: JoyButton) -> bool:
 	return button not in _codes[Column.GAMEPAD]
+
+
+func is_key_free(key: Key) -> bool:
+	return key not in _codes[Column.LEFT_KEYS] and key not in _codes[Column.RIGHT_KEYS]
 
 
 func _save() -> void:

@@ -15,21 +15,29 @@ var _duel: Duel
 var _is_playing := false
 var _pad_press_usec: Dictionary[int, int] = {}
 var _waiting_pads: Dictionary[int, int] = {}
+var _pad_names: Dictionary[int, String] = {}
+var _mark_until := 0
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
 @onready var _help: ControlsPanel = $HUD/Help
 @onready var _score_label: Label = $HUD/Score
+@onready var _mark: Label = $HUD/Mark
 
 
 func _ready() -> void:
+	_log.start()
+	_controls.load_saved()
 	var screen := Vector2i.ZERO if DisplayServer.get_name() == "headless" else DisplayServer.screen_get_size()
-	_log.start({"version": ProjectSettings.get_setting("application/config/version", ""),
+	_log.event("session.start", {"version": ProjectSettings.get_setting("application/config/version", ""),
 		"godot": Engine.get_version_info()["string"], "system": OS.get_name(),
-		"gpu": RenderingServer.get_video_adapter_name(), "screen": [screen.x, screen.y]})
+		"gpu": RenderingServer.get_video_adapter_name(), "screen": [screen.x, screen.y],
+		"mark": _mark_shortcuts(), "order_fields": SessionLog.ORDER_FIELDS})
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
-	_controls.load_saved()
+	for device in Input.get_connected_joypads():
+		_on_joy_connection_changed(device, true)
+	_controls.changed.connect(func() -> void: _log.event("controls.changed", {"mark": _mark_shortcuts()}))
 	_help.setup(_controls)
 	_show_lobby()
 
@@ -64,6 +72,12 @@ func _input(event: InputEvent) -> void:
 		_help.open(event is InputEventJoypadButton)
 	elif _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
+	elif (_controls.is_key_free(KEY_F12) and _is_press(event, [KEY_F12], [])) \
+			or (_controls.is_free(JOY_BUTTON_RIGHT_STICK) and _is_press(event, [], [JOY_BUTTON_RIGHT_STICK])):
+		_log.flush_orders()
+		if _log.event("mark"):
+			_mark_until = Time.get_ticks_msec() + 850
+			_mark.show()
 	elif _is_press(event, [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START]):
 		if not _is_playing:
 			if (event is InputEventKey) and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
@@ -76,11 +90,13 @@ func _input(event: InputEvent) -> void:
 			_show_lobby()
 		elif not _is_playing:
 			_waiting_pads.clear()
-			_pilots = [null, null]
+			_clear_seats()
 			_refresh()
 
 
 func _process(_delta: float) -> void:
+	if _mark.visible and Time.get_ticks_msec() >= _mark_until:
+		_mark.hide()
 	if _waiting_pads.is_empty():
 		return
 	var now := Time.get_ticks_usec()
@@ -103,7 +119,16 @@ func _is_press(event: InputEvent, keys: Array[Key], buttons: Array[JoyButton]) -
 ## Lets the computer play the ship, if nobody has it yet.
 func _seat_computer(seat: int) -> void:
 	if seat >= 0 and _pilots[seat] == null:
-		_fill(seat, ComputerPilot.new())
+		var robot := _new_robot(seat)
+		_log.event("robot.added", {"ship": "ab"[seat], "seed": robot.round_seed})
+		_fill(seat, robot)
+
+
+func _new_robot(seat: int) -> ComputerPilot:
+	var robot := ComputerPilot.new(randi())
+	robot.plan_changed.connect(func(plan: String) -> void:
+		_log.event("robot.plan", {"ship": "ab"[seat], "plan": plan}))
+	return robot
 
 
 ## Gives the device the first free seat.
@@ -157,6 +182,7 @@ func _is_steam_pad(device: int) -> bool:
 ## The match starts, or goes on, when both seats are taken.
 func _fill(seat: int, pilot: Pilot) -> void:
 	_pilots[seat] = pilot
+	_log.event("player.joined", {"ship": "ab"[seat], "device": pilot.device})
 	if null not in _pilots:
 		_waiting_pads.clear()
 		get_tree().paused = false
@@ -168,11 +194,18 @@ func _fill(seat: int, pilot: Pilot) -> void:
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if connected:
+		var known := device in Input.get_connected_joypads() and Input.is_joy_known(device)
+		var model := Input.get_joy_name(device) if known else "Gamepad"
+		_pad_names[device] = _log.safe_text(model)
+		_log.event("gamepad.connected", {"device": device, "name": _pad_names[device]})
 		return
+	_log.event("gamepad.lost", {"device": device, "name": _pad_names.get(device, "Gamepad")})
+	_pad_names.erase(device)
 	_pad_press_usec.erase(device)
 	_waiting_pads.erase(device)
 	for i in _pilots.size():
 		if _pilots[i] != null and _pilots[i].device == device:
+			_log.event("player.left", {"ship": "ab"[i], "device": device})
 			_pilots[i] = null
 			get_tree().paused = _is_playing
 	_refresh()
@@ -181,11 +214,22 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 func _show_lobby() -> void:
 	_waiting_pads.clear()
 	_is_playing = false
-	_pilots = [null, null]  # A new array, because the old round reads its own until the frame ends.
+	_clear_seats()
 	_score.assign([0, 0])
 	_replace_duel()
 	get_tree().paused = false
 	_refresh()
+
+
+func _clear_seats() -> void:
+	for i in _pilots.size():
+		if _pilots[i] != null:
+			_log.event("player.left", {"ship": "ab"[i], "device": _pilots[i].device})
+	_pilots = [null, null]  # A new array, because the old round reads its own until the frame ends.
+
+
+func _mark_shortcuts() -> Dictionary:
+	return {"f12": _controls.is_key_free(KEY_F12), "right_stick": _controls.is_free(JOY_BUTTON_RIGHT_STICK)}
 
 
 func _replace_duel(reason: String = "lobby") -> void:
@@ -199,6 +243,9 @@ func _replace_duel(reason: String = "lobby") -> void:
 
 func _next_round() -> void:
 	_replace_duel("next_round")
+	for i in _pilots.size():
+		if _pilots[i].device == Pilot.COMPUTER:
+			_pilots[i] = _new_robot(i)
 	_duel.decided.connect(_on_decided)
 	_duel.begin(_pilots, _log, randi())
 	_refresh()

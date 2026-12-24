@@ -36,6 +36,9 @@ func _ready() -> void:
 	for i in _ships.size():
 		var ship := _ships[i]
 		ship.sounded.connect(func(label: String) -> void: _sound(label, ship.body.position))
+		ship.logged.connect(func(kind: String, fields: Dictionary) -> void:
+			fields["ship"] = ship.letter
+			_log.event(kind, fields))
 		ship.fired_missile.connect(_launch_missile.bind(ship))
 		ship.left_hyperspace.connect(func() -> void: ship.body.position = _find_exit(_ships[1 - i]))
 
@@ -52,15 +55,24 @@ func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int) -> vo
 		var side := Vector2.LEFT if i == 0 else Vector2.RIGHT
 		_ships[i].launch(_field, side * START_DISTANCE, side.orthogonal() * speed)
 		var body := _ships[i].body
-		starting.append({"ship": _ships[i].letter, "device": _pilots[i].device,
-			"position": [body.position.x, body.position.y], "velocity": [body.velocity.x, body.velocity.y]})
+		var pilot := _pilots[i]
+		var entry := {"ship": _ships[i].letter, "device": pilot.device,
+			"pilot": "robot" if pilot is ComputerPilot else "human",
+			"position": [body.position.x, body.position.y], "velocity": [body.velocity.x, body.velocity.y]}
+		var robot := pilot as ComputerPilot
+		if robot != null:
+			entry["robot_seed"] = robot.round_seed
+		starting.append(entry)
 	_log.begin_round({"seed": round_seed, "ships": starting})
 	($HUD as CanvasLayer).visible = true
 
 
 func finish(reason: String) -> void:
 	if _log != null:
-		_log.end_round({"winner": _winner_label(), "seconds": _length, "reason": reason})
+		var ending: Array[Dictionary] = []
+		for ship in _ships:
+			ending.append({"ship": ship.letter, "shield": ship.shield, "lost_to": ship.lost_to})
+		_log.end_round({"winner": _winner_label(), "seconds": _length, "reason": reason, "ships": ending})
 		_log = null
 
 
@@ -70,7 +82,7 @@ func _physics_process(delta: float) -> void:
 	if _pilots.is_empty():
 		return
 	_length += delta
-	_log.advance()
+	var tick := _log.advance()
 	_move_all(delta)
 	for i in _ships.size():
 		var ship := _ships[i]
@@ -79,7 +91,9 @@ func _physics_process(delta: float) -> void:
 		if not ship.jump.is_busy() and _field.is_captured(ship.body.position):
 			ship.fall()
 			continue
-		ship.fly(_pilots[i].read(ship, _ships[1 - i], _missiles), delta)
+		var orders := _pilots[i].read(ship, _ships[1 - i], _missiles)
+		_log.capture_orders(ship.letter, orders)
+		ship.fly(orders, delta)
 	_bump()
 	var a := _ships[0]
 	var b := _ships[1]
@@ -99,6 +113,8 @@ func _physics_process(delta: float) -> void:
 		_ships[i].show_now(_ships[1 - i], delta)
 		_panels[i].show_ship(_ships[i], _field.well.rate(_ships[i].body.position), _time)
 	_judge(delta)
+	if tick % Engine.physics_ticks_per_second == 0:
+		_log.checkpoint([_ships[0].log_state(), _ships[1].log_state()])
 
 
 func _move_all(delta: float) -> void:
@@ -122,8 +138,9 @@ func _bump() -> void:
 	if gap.length() < BUMP_RADIUS and closing > 0.0:
 		a.body.velocity -= across * closing
 		b.body.velocity += across * closing
-		a.damage(BUMP_DAMAGE)
-		b.damage(BUMP_DAMAGE)
+		_log.event("ship.bump", {"ships": [a.letter, b.letter]})
+		a.damage(BUMP_DAMAGE, "bump", b.letter)
+		b.damage(BUMP_DAMAGE, "bump", a.letter)
 
 
 func _launch_missile(from: Ship) -> void:
@@ -140,7 +157,7 @@ func _update_missiles(delta: float) -> void:
 		for ship in _ships:
 			if not is_spent and ship.is_here() and missile.can_hit(ship) \
 					and missile.body.position.distance_to(ship.body.position) < HIT_RADIUS:
-				ship.damage(Missile.DAMAGE)
+				ship.damage(Missile.DAMAGE, "missile", missile.fired_by.letter)
 				is_spent = true
 		if is_spent:
 			_missiles.erase(missile)

@@ -6,6 +6,7 @@ extends Node3D
 
 signal fired_missile
 signal sounded(label: String)
+signal logged(kind: String, fields: Dictionary)
 signal left_hyperspace  ## The duel must now choose where the ship comes out.
 
 const SCALE := 0.2
@@ -44,6 +45,7 @@ var facing := 0.0
 var transferring := 0  ## 1 while energy feeds the shield, -1 the other way.
 var is_dead := false
 var is_falling := false
+var lost_to := ""
 var jump := HyperspaceJump.new()
 var _flames: Node3D
 var _thrusting := false
@@ -94,6 +96,12 @@ func is_moving() -> bool:
 	return is_falling or (not is_dead and not jump.is_away())
 
 
+func log_state() -> Array:
+	return [body.position.x, body.position.y, body.velocity.x, body.velocity.y, body.clock,
+		facing, shield, energy, transferring, is_dead, is_falling, jump.phase, _jump_held,
+		_missile_at, _beam_at, _beam_left, _beam_landed]
+
+
 func fly(orders: Orders, delta: float) -> void:
 	var own := delta * (1.0 if jump.is_away() else field.well.rate(body.position))
 	_beam_left -= delta
@@ -105,6 +113,7 @@ func fly(orders: Orders, delta: float) -> void:
 	if jump.advance(delta):
 		left_hyperspace.emit()
 		sounded.emit("jump_in")
+		logged.emit("ship.hyperspace_in", {"position": [body.position.x, body.position.y]})
 	var pressed := orders.hyperspace and not _jump_held
 	_jump_held = orders.hyperspace
 	if jump.is_busy():
@@ -114,6 +123,7 @@ func fly(orders: Orders, delta: float) -> void:
 		_beam_left = 0.0
 		jump.start()
 		sounded.emit("jump_out")
+		logged.emit("ship.hyperspace_out", {})
 		return
 	facing = wrapf(facing + orders.turn * TURN_RATE * own, -PI, PI)
 	if orders.thrust and energy > THRUST_COST * own:
@@ -125,12 +135,14 @@ func fly(orders: Orders, delta: float) -> void:
 		_missile_at = body.clock + MISSILE_RELOAD
 		fired_missile.emit()
 		sounded.emit("missile")
+		logged.emit("ship.shot", {"weapon": "missile"})
 	if orders.beam and is_beam_ready():
 		energy -= SHOT_COST
 		_beam_at = body.clock + BEAM_RELOAD
 		_beam_left = BEAM_TIME
 		_beam_landed = false
 		sounded.emit("beam")
+		logged.emit("ship.shot", {"weapon": "beam"})
 
 
 func is_missile_ready() -> bool:
@@ -164,28 +176,36 @@ func _warn() -> void:
 	if shield <= 0.0:
 		_alarm_at = body.clock + URGENT_GAP
 		sounded.emit("alarm_%s_urgent" % letter)
+		logged.emit("ship.shield_alarm", {"shield": shield})
 	elif _alarms_left > 0:
 		_alarms_left -= 1
 		_alarm_at = body.clock + ALARM_GAP
 		sounded.emit("alarm_" + letter)
+		logged.emit("ship.shield_alarm", {"shield": shield})
 
 
 ## A hit with no shield left destroys the ship.
-func damage(amount: float) -> void:
+func damage(amount: float, weapon: String, by: String) -> void:
 	sounded.emit("hit")
 	if shield <= 0.0:
 		is_dead = true
 		sounded.emit("explode_" + letter)
-		return
-	shield = maxf(0.0, shield - amount)
-	_bubble_left = BUBBLE_TIME
-	_alarms_left = maxi(_alarms_left, 1)
+	else:
+		shield = maxf(0.0, shield - amount)
+		_bubble_left = BUBBLE_TIME
+		_alarms_left = maxi(_alarms_left, 1)
+	logged.emit("ship.hit", {"by": by, "weapon": weapon, "shield": shield})
+	if is_dead:
+		lost_to = weapon
+		logged.emit("ship.lost", {"by": by, "cause": lost_to})
 
 
 func fall() -> void:
 	is_dead = true
 	is_falling = true
 	sounded.emit("horizon")
+	lost_to = "horizon"
+	logged.emit("ship.lost", {"cause": lost_to})
 
 
 func _beam_starts_inside_horizon(start: Vector2) -> bool:
@@ -228,7 +248,7 @@ func beam_hits(target: Ship) -> bool:
 ## A beam does its damage once, the first time it touches.
 func land_beam(target: Ship) -> void:
 	_beam_landed = true
-	target.damage(BEAM_DAMAGE)
+	target.damage(BEAM_DAMAGE, "beam", letter)
 
 
 func show_now(target: Ship, delta: float) -> void:
