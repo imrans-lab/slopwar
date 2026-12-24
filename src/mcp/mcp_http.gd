@@ -2,7 +2,7 @@ extends RefCounted
 ## Polls a small loopback HTTP server without blocking the game thread.
 
 const Protocol := preload("res://src/mcp/mcp_protocol.gd")
-const PORT := 8765
+const PORT := 19620
 const BIND_HOST := "127.0.0.1"
 const MAX_CLIENTS := 4
 const CHUNK := 2048
@@ -155,7 +155,7 @@ func _reply(client: Client, status: int, payload: Dictionary, reason: String, me
 		headers += "Allow: POST\r\n"
 	client.output = (headers + "\r\n").to_ascii_buffer()
 	client.output.append_array(body)
-	if method not in ["server/discover", "tools/list", "tools/call", "initialize", "notifications/initialized"]:
+	if method not in ["server/discover", "tools/list", "tools/call", "initialize", "notifications/initialized", "ping"]:
 		method = "unknown"
 	_record.call(method, status, reason)
 

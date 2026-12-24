@@ -43,6 +43,8 @@ static func respond(headers: Dictionary[String, String], body: PackedByteArray, 
 			return _result(method, id, {"protocolVersion": LEGACY_VERSION, "capabilities": {"tools": {}}, "serverInfo": identity})
 		if method == "notifications/initialized" and id == null:
 			return {"status": 202, "body": {}, "reason": "", "method": method}
+		if method == "ping" and id != null:
+			return _result(method, id, {})
 	else:
 		var error := _modern_error(headers, method, params, meta, id)
 		if not error.is_empty():
@@ -57,6 +59,9 @@ static func respond(headers: Dictionary[String, String], body: PackedByteArray, 
 			result = {"supportedVersions": [VERSION], "capabilities": {"tools": {}}, "ttlMs": 0, "cacheScope": "private"}
 		"tools/list":
 			result = {"tools": Tools.TOOLS}
+			if not legacy:
+				result["ttlMs"] = 0
+				result["cacheScope"] = "private"
 		"tools/call":
 			if params.get("name") != Tools.STATUS or params.get("arguments", {}) != {}:
 				return failure(400, -32602, "Use match_status with no arguments", id)
