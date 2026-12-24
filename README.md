@@ -73,7 +73,8 @@ GitHub Actions builds the game for Linux, Windows, macOS, Web, Android and iOS o
 Privacy & Security first.
 
 - **Web.** Unpack the artifact, serve its files over HTTP and open `index.html` in your browser.
-- **Android.** Install the arm64 debug APK on a device to try the build.
+- **Android.** Install the arm64 debug APK on a device to try the build. Uninstall an older one first,
+  because each build is signed with its own key. That also removes its saved controls and logs.
 - **iOS.** The archive contains the Xcode project and an unsigned device build. To install it on a
   device, set up signing for the project in Xcode and build it again.
 
