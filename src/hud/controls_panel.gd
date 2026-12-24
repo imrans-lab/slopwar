@@ -1,6 +1,8 @@
 class_name ControlsPanel
 extends PanelContainer
-## Shows the controls, and lets players change them with a gamepad or the keyboard.
+## Lets players change robot levels and controls with a gamepad or keyboard.
+
+signal level_changed(seat: int, level: RobotProfile.Level)
 
 const ROWS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -12,6 +14,7 @@ const STICK_REST := 0.3
 
 var is_editing := false
 var _controls: Controls
+var _levels: Array[RobotProfile.Level]
 var _row := 0
 var _column := Controls.Column.GAMEPAD
 var _is_waiting := false  ## For the new control to be pressed.
@@ -20,8 +23,10 @@ var _pushed_axes: Array[int] = []  ## Sticks and triggers that must be let go be
 @onready var _text: RichTextLabel = $Controls
 
 
-func setup(controls: Controls) -> void:
+func setup(controls: Controls, levels: Array[RobotProfile.Level]) -> void:
 	_controls = controls
+	_levels = levels
+	_row = -_levels.size()
 	_refresh()
 
 
@@ -71,24 +76,35 @@ func _navigate(event: InputEvent) -> void:
 	var stick := Vector2.ZERO
 	if event is InputEventJoypadMotion:
 		var motion := event as InputEventJoypadMotion
-		if motion.axis == JOY_AXIS_LEFT_Y:
+		if motion.axis == JOY_AXIS_LEFT_X:
+			stick.x = motion.axis_value
+		elif motion.axis == JOY_AXIS_LEFT_Y:
 			stick.y = motion.axis_value
+	var first := -_levels.size()
+	var confirm := _is_key(event, KEY_ENTER) or _is_button(event, JOY_BUTTON_A)
 	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) or _is_button(event, JOY_BUTTON_B) \
 			or _is_button(event, JOY_BUTTON_START):
 		is_editing = false
 	elif _is_key(event, KEY_UP) or _is_button(event, JOY_BUTTON_DPAD_UP) or stick.y < 0.0:
-		_row = posmod(_row - 1, ROWS.size())
+		_row = posmod(_row - first - 1, ROWS.size() - first) + first
 	elif _is_key(event, KEY_DOWN) or _is_button(event, JOY_BUTTON_DPAD_DOWN) or stick.y > 0.0:
-		_row = posmod(_row + 1, ROWS.size())
+		_row = posmod(_row - first + 1, ROWS.size() - first) + first
+	elif _is_key(event, KEY_DELETE) or _is_button(event, JOY_BUTTON_X):
+		_controls.reset()
+	elif _row < 0:
+		var left := _is_key(event, KEY_LEFT) or _is_button(event, JOY_BUTTON_DPAD_LEFT) or stick.x < 0.0
+		var right := _is_key(event, KEY_RIGHT) or _is_button(event, JOY_BUTTON_DPAD_RIGHT) or stick.x > 0.0
+		if left or right or confirm:
+			var seat := _row - first
+			var level := posmod(_levels[seat] + (-1 if left else 1), RobotProfile.NAMES.size())
+			level_changed.emit(seat, level as RobotProfile.Level)
 	elif _is_key(event, KEY_LEFT):
 		_column = posmod(_column - 1, COLUMNS) as Controls.Column
 	elif _is_key(event, KEY_RIGHT):
 		_column = posmod(_column + 1, COLUMNS) as Controls.Column
-	elif _is_key(event, KEY_ENTER) or _is_button(event, JOY_BUTTON_A):
+	elif confirm:
 		_is_waiting = true
-	elif _is_key(event, KEY_DELETE) or _is_button(event, JOY_BUTTON_X):
-		_controls.reset()
-	if event is InputEventJoypadButton or stick != Vector2.ZERO:
+	if event is InputEventJoypadButton or stick.y != 0.0:
 		_column = Controls.Column.GAMEPAD
 
 
@@ -101,6 +117,12 @@ func _is_button(event: InputEvent, button: JoyButton) -> bool:
 
 
 func _refresh() -> void:
+	var robot_rows := ""
+	for i in _levels.size():
+		var level := RobotProfile.NAMES[_levels[i]]
+		var chosen := is_editing and _row == i - _levels.size()
+		robot_rows += HEADING % ("Ship %s robot" % "AB"[i])
+		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % level)
 	var cells := HEADING % "" + HEADING % "Gamepad" + HEADING % "Keyboard, left" + HEADING % "Keyboard, right"
 	for row in ROWS.size():
 		cells += HEADING % ROWS[row]
@@ -110,9 +132,9 @@ func _refresh() -> void:
 			cells += (CHOSEN_CELL if is_chosen else CELL) % ("press it now" if is_chosen and _is_waiting else words)
 	cells += HEADING % "Computer player" + CELL % "Y" + CELL % "F3: ship A" + CELL % "F4: ship B"
 	cells += HEADING % "Pause" + CELL % "Start" + CELL % "Esc" + CELL % ""
-	var hint := "Left bumper or Tab: change controls      F11: full screen"
+	var hint := "Left bumper or Tab: settings      F11: full screen"
 	if is_editing and _is_waiting:
 		hint = "Press the new control      Start or Esc: cancel"
 	elif is_editing:
-		hint = "D-pad or arrows: choose      A or Enter: change      X or Delete: reset all      B or Esc: done"
-	_text.text = "[table=4]%s[/table]\n[center]%s[/center]" % [cells, hint]
+		hint = "D-pad or arrows: choose      A or Enter: change\nX or Delete: reset controls      B or Esc: done"
+	_text.text = "[center]Settings\n[table=2]%s[/table][/center]\n[table=4]%s[/table]\n[center]%s[/center]" % [robot_rows, cells, hint]

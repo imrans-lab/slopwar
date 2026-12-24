@@ -31,6 +31,7 @@ var _climb := Vector2.ZERO  ## Direction away from danger, or zero when safe.
 var _hole_jump := false
 var _missile_jump := false
 var _dodge := Vector2.ZERO
+var _check_danger := false
 var _lead := 0.0  ## Heading around which it searches for a missile shot.
 var _try := 0
 var _has_lead := false
@@ -41,6 +42,14 @@ func _init(pilot_seed: int, settings: RobotProfile = null) -> void:
 	round_seed = pilot_seed
 	_dice.seed = pilot_seed
 	profile = RobotProfile.new() if settings == null else settings.copy()
+
+
+func use_level(level: RobotProfile.Level) -> void:
+	profile = RobotProfile.new(level)
+	_wobble = clampf(_wobble, -profile.aim_error, profile.aim_error)
+	if _next_shot > _tick:
+		_next_shot = clampi(_next_shot, _tick + profile.fire_pause.x, _tick + profile.fire_pause.y)
+	_check_danger = true
 
 
 func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Orders:
@@ -57,7 +66,8 @@ func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Ord
 		return orders
 	if _tick % LAST_CHANCE_TICKS == 0:
 		_hole_jump = _is_doomed(me)
-	if _tick % profile.danger_ticks == 0:
+	if _check_danger or _tick % profile.danger_ticks == 0:
+		_check_danger = false
 		_climb = _escape(me)
 		var threat: MissileState
 		if not _hole_jump and (me.shield < profile.jump_below or profile.dodge):

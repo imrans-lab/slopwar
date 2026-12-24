@@ -4,11 +4,14 @@ extends Node
 
 const DUEL := preload("res://src/game/duel.tscn")
 const NAMES: Array[String] = ["Ship A", "Ship B"]
+const SETTINGS_FILE := "user://settings.cfg"
 const NEXT_ROUND_DELAY := 2.5
 const TWIN_WINDOW_USEC := 80_000
 
 var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
+var _settings := ConfigFile.new()
+var _robot_levels: Array[RobotProfile.Level] = [RobotProfile.Level.NORMAL, RobotProfile.Level.NORMAL]
 var _score: Array[int] = [0, 0]
 var _log := SessionLog.new()
 var _duel: Duel
@@ -32,6 +35,7 @@ func _ready() -> void:
 		Engine.max_fps = roundi(refresh)
 	_log.start()
 	_controls.load_saved()
+	_load_robot_levels()
 	var screen := Vector2i.ZERO if DisplayServer.get_name() == "headless" else DisplayServer.screen_get_size()
 	_log.event("session.start", {"version": ProjectSettings.get_setting("application/config/version", ""),
 		"godot": Engine.get_version_info()["string"], "system": OS.get_name(),
@@ -43,7 +47,8 @@ func _ready() -> void:
 		_on_joy_connection_changed(device, true)
 	_controls.changed.connect(func(bindings: Array[PackedInt32Array]) -> void:
 		_log.event("controls.changed", {"mark": _mark_shortcuts(), "bindings": bindings}))
-	_help.setup(_controls)
+	_help.setup(_controls, _robot_levels)
+	_help.level_changed.connect(_set_robot_level)
 	_show_lobby()
 
 
@@ -132,15 +137,47 @@ func _seat_computer(seat: int) -> void:
 		var details := {"ship": "ab"[seat]}
 		if _is_playing:
 			details["seed"] = robot.round_seed
+			details["robot_level"] = RobotProfile.NAMES[robot.profile.level]
+			details["robot_dials"] = robot.profile.dials()
 		_log.event("robot.added", details)
 		_fill(seat, robot)
 
 
 func _new_robot(seat: int) -> ComputerPilot:
-	var robot := ComputerPilot.new(randi())
+	var robot := ComputerPilot.new(randi(), RobotProfile.new(_robot_levels[seat]))
 	robot.plan_changed.connect(func(plan: String) -> void:
 		_log.event("robot.plan", {"ship": "ab"[seat], "plan": plan}))
 	return robot
+
+
+func _load_robot_levels() -> void:
+	var result := _settings.load(SETTINGS_FILE)
+	if result != OK:
+		if result != ERR_FILE_NOT_FOUND:
+			push_warning("Could not read robot settings: " + error_string(result))
+		return
+	for i in _robot_levels.size():
+		var saved: Variant = _settings.get_value("robots", "ab"[i], "Normal")
+		var level := RobotProfile.NAMES.find(saved)
+		if level >= 0:
+			_robot_levels[i] = level as RobotProfile.Level
+
+
+func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
+	_robot_levels[seat] = level
+	var name_of_level := RobotProfile.NAMES[level]
+	var robot := _pilots[seat] as ComputerPilot
+	if robot != null:
+		robot.use_level(level)
+		if _is_playing:
+			_log.event("robot.profile", {"ship": "ab"[seat], "robot_level": name_of_level,
+				"robot_dials": robot.profile.dials()})
+	_settings.set_value("robots", "ab"[seat], name_of_level)
+	var result := _settings.save(SETTINGS_FILE)
+	if result != OK:
+		push_warning("Could not save robot settings: " + error_string(result))
+	if not _is_playing:
+		_refresh()
 
 
 ## Gives the device the first free seat.
@@ -287,7 +324,10 @@ func _refresh() -> void:
 			_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
 			_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
 		for i in _pilots.size():
-			lines.append("%s:  %s" % [NAMES[i], invitation if _pilots[i] == null else "ready"])
+			if _pilots[i] is ComputerPilot:
+				lines.append("%s: computer, %s" % [NAMES[i], RobotProfile.NAMES[_robot_levels[i]]])
+			else:
+				lines.append("%s:  %s" % [NAMES[i], invitation if _pilots[i] == null else "ready"])
 		_message.text = "\n".join(lines)
 	elif paused:
 		_message.text = "Paused\nStart or Esc: continue     Back or Backspace: end the match"
