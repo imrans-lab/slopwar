@@ -9,6 +9,8 @@ const CHUNK := 2048
 const MAX_HEADER := 4096
 const MAX_BODY := 16384
 const DEADLINE_MS := 3000
+const WAIT_MS := 45000
+const HEARTBEAT_MS := 5000
 const PHRASES := {200: "OK", 202: "Accepted", 400: "Bad Request", 403: "Forbidden", 404: "Not Found",
 	405: "Method Not Allowed", 408: "Request Timeout", 411: "Length Required", 413: "Content Too Large",
 	415: "Unsupported Media Type", 431: "Request Header Fields Too Large"}
@@ -16,13 +18,13 @@ const PHRASES := {200: "OK", 202: "Accepted", 400: "Bad Request", 403: "Forbidde
 var _server := TCPServer.new()
 var _host := BIND_HOST + ":" + str(PORT)
 var _clients: Array[Client] = []
-var _snapshot: Callable
+var _tool: Callable
 var _record: Callable
 var _identity: Dictionary
 
 
-func start(snapshot: Callable, record: Callable, identity: Dictionary) -> Error:
-	_snapshot = snapshot
+func start(tool: Callable, record: Callable, identity: Dictionary) -> Error:
+	_tool = tool
 	_record = record
 	_identity = identity
 	return _server.listen(PORT, BIND_HOST)
@@ -56,18 +58,27 @@ func _step(client: Client, now: int) -> bool:
 	if client.peer.poll() != OK or client.peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 		return false
 	if now >= client.deadline:
-		if not client.output.is_empty():
+		if not client.output.is_empty() or not client.wait.is_empty():
 			return false
 		_refuse(client, 408, "Request timed out")
 		client.deadline = now + DEADLINE_MS
-	if client.output.is_empty() and not _read(client):
-		return false
+	if client.output.is_empty():
+		if not client.wait.is_empty(): _wait_step(client, now)
+		elif not _read(client): return false
 	if client.output.is_empty():
 		return true
 	var written := client.peer.put_partial_data(client.output.slice(client.sent, client.sent + CHUNK))
 	var count: int = written[1]
 	client.sent += count
-	return written[0] == OK and client.sent < client.output.size()
+	if written[0] != OK: return false
+	if client.sent < client.output.size(): return true
+	if client.wait.is_empty(): return false
+	if client.wait_finished:
+		if not client.report.is_empty(): _tool.call("round_reported", client.report)
+		return false
+	client.output.clear()
+	client.sent = 0
+	return true
 
 
 func _read(client: Client) -> bool:
@@ -90,13 +101,52 @@ func _read(client: Client) -> bool:
 	if client.input.size() != client.body_at + client.length:
 		_refuse(client, 400, "Unexpected data after request body")
 		return true
-	var reply := Protocol.respond(client.headers, client.input.slice(client.body_at), _snapshot, _identity)
+	var reply := Protocol.respond(client.headers, client.input.slice(client.body_at), _tool, _identity)
+	if reply.has("wait"):
+		var wait: Dictionary = reply["wait"]
+		_begin_wait(client, wait)
+		return true
 	var status: int = reply["status"]
 	var payload: Dictionary = reply["body"]
 	var reason: String = reply["reason"]
 	var method: String = reply.get("method", "")
 	_reply(client, status, payload, reason, method)
 	return true
+
+
+func _begin_wait(client: Client, wait: Dictionary) -> void:
+	for other in _clients:
+		if not other.wait.is_empty():
+			var reply := Protocol.round_reply(wait, {"error": "A client is already waiting for the round"}, _identity)
+			var body: Dictionary = reply["body"]
+			_reply(client, 200, body, "Another wait is active", "tools/call")
+			return
+	var now := Time.get_ticks_msec()
+	client.wait = wait
+	client.deadline = now + WAIT_MS + DEADLINE_MS
+	client.heartbeat = now + HEARTBEAT_MS
+	client.output = ("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\n").to_ascii_buffer()
+	client.input.clear()
+	_record.call("tools/call", 200, "Waiting for round")
+
+
+func _wait_step(client: Client, now: int) -> void:
+	var report: Dictionary = _tool.call("round_result", {})
+	if not report.is_empty() or now >= client.deadline - DEADLINE_MS:
+		client.report = report
+		client.wait_finished = true
+		var data := {"state": "still playing"} if report.is_empty() else report
+		var reply := Protocol.round_reply(client.wait, data, _identity)
+		client.output = ("data: %s\n\n" % JSON.stringify(reply["body"])).to_utf8_buffer()
+	elif now >= client.heartbeat:
+		client.heartbeat = now + HEARTBEAT_MS
+		var token: Variant = client.wait.get("token")
+		client.output = ": waiting\n\n".to_ascii_buffer()
+		if token is String or token is int:
+			var elapsed := WAIT_MS - (client.deadline - DEADLINE_MS - now)
+			var message := {"jsonrpc": "2.0", "method": "notifications/progress",
+				"params": {"progressToken": token, "progress": elapsed / 1000.0, "total": WAIT_MS / 1000.0}}
+			client.output.append_array(("data: %s\n\n" % JSON.stringify(message)).to_utf8_buffer())
 
 
 func _header(client: Client, at: int) -> void:
@@ -169,6 +219,10 @@ class Client:
 	var body_at := -1
 	var length := 0
 	var sent := 0
+	var wait: Dictionary = {}
+	var heartbeat := 0
+	var wait_finished := false
+	var report: Dictionary = {}
 
 	func _init(connection: StreamPeerTCP, until: int) -> void:
 		peer = connection

@@ -11,6 +11,8 @@ var _rules := DuelRules.new()
 var _pilots: Array[Pilot] = []
 var _missile_views: Dictionary[MissileState, Missile] = {}
 var _blasts: Array[Explosion] = []
+var _shots: Array[Dictionary] = []
+var _hits: Array[Dictionary] = []
 var _time := 0.0
 var _log: SessionLog
 
@@ -25,9 +27,15 @@ func _ready() -> void:
 		var ship := _ships[i]
 		var state := ship.state
 		_rules.ships.append(state)
+		_shots.append({"beam": 0, "missile": 0})
+		_hits.append({"beam": 0, "missile": 0})
 		state.sounded.connect(func(label: String) -> void: _sound(label, ship.state.body.position))
 		state.logged.connect(func(kind: String, fields: Dictionary) -> void:
 			fields["ship"] = ship.letter
+			if kind == "ship.shot":
+				_shots[i][fields["weapon"]] += 1
+			elif kind == "ship.hit" and fields["weapon"] != "bump" and fields["by"] != ship.letter:
+				_hits[1 - i][fields["weapon"]] += 1
 			_log.event(kind, fields))
 		state.fired_missile.connect(_launch_missile.bind(ship))
 		state.left_hyperspace.connect(func() -> void:
@@ -112,6 +120,13 @@ func ship_pools() -> Array[Dictionary]:
 	for ship in _rules.ships:
 		pools.append({"ship": ship.letter, "energy": ship.energy, "shield": ship.shield})
 	return pools
+
+
+func add_verdict(ships: Array[Dictionary]) -> String:
+	for i in ships.size():
+		ships[i].merge({"lost_to": _rules.ships[i].lost_to,
+			"shots": _shots[i].duplicate(), "hits": _hits[i].duplicate()})
+	return _rules.winner_label()
 
 
 func _log_bump(a: String, b: String) -> void:

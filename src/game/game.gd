@@ -24,6 +24,7 @@ var _pad_names: Dictionary[int, String] = {}
 var _mark_until := 0
 var _frame_at := 0
 var _agent: RefCounted
+var _round_report: Dictionary = {}
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
@@ -95,6 +96,7 @@ func _input(event: InputEvent) -> void:
 			or (_controls.is_free(JOY_BUTTON_RIGHT_STICK) and _is_press(event, [], [JOY_BUTTON_RIGHT_STICK])):
 		_log.flush_orders()
 		if _log.event("mark"):
+			_mark.text = "Marked"
 			_mark_until = Time.get_ticks_msec() + 850
 			_mark.show()
 	elif _is_press(event, [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START]):
@@ -140,9 +142,9 @@ func _is_press(event: InputEvent, keys: Array[Key], buttons: Array[JoyButton]) -
 
 
 ## Lets the computer play the ship, if nobody has it yet.
-func _seat_computer(seat: int) -> void:
+func _seat_computer(seat: int, profile: RobotProfile = null) -> void:
 	if seat >= 0 and _pilots[seat] == null:
-		var robot := _new_robot(seat)
+		var robot := _new_robot(seat, profile)
 		var details := {"ship": "ab"[seat]}
 		if _is_playing:
 			details["seed"] = robot.round_seed
@@ -152,8 +154,8 @@ func _seat_computer(seat: int) -> void:
 		_fill(seat, robot)
 
 
-func _new_robot(seat: int) -> ComputerPilot:
-	var robot := ComputerPilot.new(randi(), RobotProfile.new(_robot_levels[seat]))
+func _new_robot(seat: int, profile: RobotProfile = null) -> ComputerPilot:
+	var robot := ComputerPilot.new(randi(), RobotProfile.new(_robot_levels[seat]) if profile == null else profile)
 	robot.plan_changed.connect(func(plan: String) -> void:
 		_log.event("robot.plan", {"ship": "ab"[seat], "plan": plan}))
 	return robot
@@ -177,7 +179,7 @@ func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
 	var name_of_level := RobotProfile.NAMES[level]
 	var robot := _pilots[seat] as ComputerPilot
 	if robot != null:
-		robot.use_level(level)
+		robot.use_profile(RobotProfile.new(level))
 		if _is_playing:
 			_log.event("robot.profile", {"ship": "ab"[seat], "robot_level": name_of_level,
 				"robot_dials": robot.profile.dials()})
@@ -212,7 +214,7 @@ func _apply_agent_access(enabled: bool) -> void:
 		if script != null and script.can_instantiate():
 			_agent = script.new()
 			var identity := {"name": "Slopwar", "version": ProjectSettings.get_setting("application/config/version", "")}
-			result = _agent.call("start", _match_status, _log_agent_request, identity)
+			result = _agent.call("start", _agent_tool, _log_agent_request, identity)
 		if result == OK:
 			get_tree().process_frame.connect(Callable(_agent, "poll"))
 			status = "On"
@@ -232,6 +234,46 @@ func _stop_agent() -> void:
 
 func _log_agent_request(method: String, status: int, reason: String) -> void:
 	_log.event("agent.request", {"method": method, "status": status, "reason": reason})
+
+
+func _agent_tool(tool: String, arguments: Dictionary) -> Dictionary:
+	match tool:
+		"match_status": return _match_status()
+		"set_robot": return _set_agent_robot(arguments)
+		"round_result": return _round_report
+		"round_reported":
+			if is_same(_round_report, arguments): _round_report = {}
+	return {}
+
+
+func _set_agent_robot(arguments: Dictionary) -> Dictionary:
+	for key: String in arguments:
+		if key not in ["ship", "level", "dials"]: return {"error": "Use ship, level and dials"}
+	var letter: Variant = arguments.get("ship")
+	if not letter is String or letter not in ["a", "b"]: return {"error": "ship must be a or b"}
+	var seat := 0 if letter == "a" else 1
+	var robot := _pilots[seat] as ComputerPilot
+	if robot == null and (_is_playing or _pilots[seat] != null):
+		return {"error": "Choose an existing robot or an empty lobby seat"}
+	var profile := RobotProfile.new(_robot_levels[seat]) if robot == null else robot.profile.copy()
+	if arguments.has("level"):
+		var level := RobotProfile.NAMES.find(arguments["level"])
+		if level < 0: return {"error": "level must be Easy, Normal, Hard or Extreme"}
+		profile = RobotProfile.new(level as RobotProfile.Level)
+	var changes: Variant = arguments.get("dials", {})
+	if not changes is Dictionary: return {"error": "dials must be an object"}
+	var dials: Dictionary = changes
+	var error := profile.apply_dials(dials)
+	if not error.is_empty(): return {"error": error}
+	if robot == null: _seat_computer(seat, profile)
+	else: robot.use_profile(profile)
+	var result := {"ship": letter, "robot_level": RobotProfile.NAMES[profile.level], "robot_dials": profile.dials()}
+	_log.event("robot.profile", result.merged({"source": "agent", "round": 0, "tick": 0}))
+	_mark.text = "Agent: ship %s dials changed" % "AB"[seat]
+	_mark_until = Time.get_ticks_msec() + 2000
+	_mark.show()
+	if _help.visible: _refresh()
+	return result
 
 
 func _match_status() -> Dictionary:
@@ -368,8 +410,9 @@ func _next_round() -> void:
 	_match_round += 1
 	_replace_duel("next_round")
 	for i in _pilots.size():
-		if _pilots[i].device == Pilot.COMPUTER:
-			_pilots[i] = _new_robot(i)
+		var robot := _pilots[i] as ComputerPilot
+		if robot != null:
+			_pilots[i] = _new_robot(i, robot.profile)
 	_duel.decided.connect(_on_decided)
 	_duel.begin(_pilots, _log, randi())
 	_refresh()
@@ -378,6 +421,9 @@ func _next_round() -> void:
 func _on_decided(winner: int) -> void:
 	if winner >= 0:
 		_score[winner] += 1
+	_round_report = _match_status()
+	var ships: Array[Dictionary] = _round_report["ships"]
+	_round_report["winner"] = _duel.add_verdict(ships)
 	_refresh()
 	_message.text = "Both ships lost" if winner < 0 else "%s wins the round" % NAMES[winner]
 	var finished := _duel
@@ -390,6 +436,7 @@ func _refresh() -> void:
 	var paused := get_tree().paused
 	_title.visible = not _is_playing
 	_help.visible = not _is_playing or paused
+	_help.show_pilots(_pilots)
 	_score_label.visible = _is_playing
 	_score_label.text = "%d  –  %d" % _score
 	_message.text = ""
@@ -399,8 +446,9 @@ func _refresh() -> void:
 			_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
 			_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
 		for i in _pilots.size():
-			if _pilots[i] is ComputerPilot:
-				lines.append("%s: computer, %s" % [NAMES[i], RobotProfile.NAMES[_robot_levels[i]]])
+			var robot := _pilots[i] as ComputerPilot
+			if robot != null:
+				lines.append("%s: computer, %s" % [NAMES[i], robot.profile.label()])
 			else:
 				lines.append("%s:  %s" % [NAMES[i], invitation if _pilots[i] == null else "ready"])
 		_message.text = "\n".join(lines)

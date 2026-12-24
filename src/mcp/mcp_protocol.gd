@@ -7,7 +7,7 @@ const LEGACY_VERSION := "2025-06-18"
 const META := "io.modelcontextprotocol/"
 
 
-static func respond(headers: Dictionary[String, String], body: PackedByteArray, snapshot: Callable,
+static func respond(headers: Dictionary[String, String], body: PackedByteArray, tool: Callable,
 		identity: Dictionary) -> Dictionary:
 	var json := JSON.new()
 	var source := body.get_string_from_utf8()
@@ -18,18 +18,14 @@ static func respond(headers: Dictionary[String, String], body: PackedByteArray, 
 	var request: Dictionary = json.data
 	var raw_method: Variant = request.get("method")
 	var method: String = raw_method if raw_method is String else ""
-	var reply := _dispatch(headers, request, method, snapshot, identity)
+	var reply := _dispatch(headers, request, method, tool, identity)
 	reply["method"] = method
 	return reply
 
 
-static func _dispatch(headers: Dictionary[String, String], request: Dictionary, method: String, snapshot: Callable,
+static func _dispatch(headers: Dictionary[String, String], request: Dictionary, method: String, tool: Callable,
 		identity: Dictionary) -> Dictionary:
-	var id: Variant = request.get("id")
-	if id is float:
-		var number: float = id
-		if absf(number) <= 9_007_199_254_740_991.0 and number == floorf(number):
-			id = int(number)
+	var id: Variant = _integer_id(request.get("id"))
 	if request.get("jsonrpc") != "2.0" or method.is_empty() \
 			or (request.has("id") and not (id is int or id is String)):
 		return failure(400, -32600, "Invalid JSON-RPC request")
@@ -68,10 +64,26 @@ static func _dispatch(headers: Dictionary[String, String], request: Dictionary, 
 				result["ttlMs"] = 0
 				result["cacheScope"] = "private"
 		"tools/call":
-			if params.get("name") != Tools.STATUS or params.get("arguments", {}) != {}:
-				return failure(400, -32602, "Use match_status with no arguments", id)
-			var current: Dictionary = snapshot.call()
-			result = Tools.status(current)
+			var name: Variant = params.get("name")
+			var raw_arguments: Variant = params.get("arguments", {})
+			if name not in [Tools.STATUS, Tools.SET_ROBOT, Tools.WAIT] or not raw_arguments is Dictionary:
+				return failure(400, -32602, "Unknown tool or invalid arguments", id)
+			var arguments: Dictionary = raw_arguments
+			if name != Tools.SET_ROBOT and not arguments.is_empty():
+				return failure(400, -32602, "This tool takes no arguments", id)
+			if name == Tools.WAIT:
+				return {"wait": {"id": id, "legacy": legacy, "token": _integer_id(meta.get("progressToken"))}}
+			var current: Dictionary = tool.call(name, arguments)
+			result = Tools.result(current)
+	return _complete(method, id, result, legacy, identity)
+
+
+static func round_reply(wait: Dictionary, data: Dictionary, identity: Dictionary) -> Dictionary:
+	var legacy: bool = wait["legacy"]
+	return _complete("tools/call", wait["id"], Tools.result(data), legacy, identity)
+
+
+static func _complete(method: String, id: Variant, result: Dictionary, legacy: bool, identity: Dictionary) -> Dictionary:
 	if not legacy:
 		result["resultType"] = "complete"
 		result["_meta"] = {META + "serverInfo": identity}
@@ -101,6 +113,14 @@ static func _result(method: String, id: Variant, result: Dictionary) -> Dictiona
 static func _header_name(value: String) -> String:
 	if value.begins_with("=?base64?") and value.ends_with("?="):
 		return Marshalls.base64_to_utf8(value.substr(9, value.length() - 11))
+	return value
+
+
+static func _integer_id(value: Variant) -> Variant:
+	if value is float:
+		var number: float = value
+		if absf(number) <= 9_007_199_254_740_991.0 and number == floorf(number):
+			return int(number)
 	return value
 
 

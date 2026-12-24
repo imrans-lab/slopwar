@@ -44,12 +44,14 @@ func _init(pilot_seed: int, settings: RobotProfile = null) -> void:
 	profile = RobotProfile.new() if settings == null else settings.copy()
 
 
-func use_level(level: RobotProfile.Level) -> void:
-	profile = RobotProfile.new(level)
+func use_profile(settings: RobotProfile) -> void:
+	_check_danger = _check_danger or profile.danger_ticks != settings.danger_ticks or profile.hole_margin != settings.hole_margin \
+		or profile.jump_below != settings.jump_below or profile.dodge != settings.dodge
+	var pause_changed := profile.fire_pause != settings.fire_pause
+	profile = settings.copy()
 	_wobble = clampf(_wobble, -profile.aim_error, profile.aim_error)
-	if _next_shot > _tick:
+	if pause_changed and _next_shot > _tick:
 		_next_shot = clampi(_next_shot, _tick + profile.fire_pause.x, _tick + profile.fire_pause.y)
-	_check_danger = true
 
 
 func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Orders:

@@ -19,15 +19,15 @@ var fire_pause := Vector2i(70, 190):
 		var first := clampi(value.x, 0, MAX_PAUSE)
 		fire_pause = Vector2i(first, clampi(value.y, first, MAX_PAUSE))
 var distance := 9.0:
-	set(value): distance = clampf(value, 0.0, Field.SIZE.length())
+	set(value): distance = _bounded(&"distance", value)
 var hole_margin := 5.0:
-	set(value): hole_margin = clampf(value, Field.HORIZON, Field.SIZE.y / 2.0)
+	set(value): hole_margin = _bounded(&"hole_margin", value)
 var energy_reserve := 10.0:
-	set(value): energy_reserve = clampf(value, 0.0, ShipState.FULL_POOL)
+	set(value): energy_reserve = _bounded(&"energy_reserve", value)
 var shield_goal := 24.0:
-	set(value): shield_goal = clampf(value, 0.0, ShipState.FULL_POOL)
+	set(value): shield_goal = _bounded(&"shield_goal", value)
 var jump_below := 14.0:
-	set(value): jump_below = clampf(value, 0.0, ShipState.FULL_POOL)
+	set(value): jump_below = _bounded(&"jump_below", value)
 var dodge := false
 
 
@@ -68,3 +68,58 @@ func dials() -> Dictionary:
 	return {"weapon": WEAPONS[weapon], "fire_pause": pause,
 		"distance": distance, "hole_margin": hole_margin, "energy_reserve": energy_reserve,
 		"shield_goal": shield_goal, "jump_below": jump_below, "dodge": dodge}
+
+
+func label() -> String:
+	return NAMES[level] + (", adjusted" if dials() != RobotProfile.new(level).dials() else "")
+
+
+## Apply to a fresh candidate so a refused dial cannot change a live pilot.
+func apply_dials(changes: Dictionary) -> String:
+	for dial: String in changes:
+		var value: Variant = changes[dial]
+		match dial:
+			"weapon":
+				var choice := WEAPONS.find(value)
+				if choice < 0: return "weapon must be both, missile, beam or none"
+				weapon = choice as Weapon
+			"dodge":
+				if not value is bool: return "dodge must be true or false"
+				dodge = value
+			"fire_pause":
+				if not _valid_pause(value): return "fire_pause needs two ordered integer ticks from 0 to %d" % MAX_PAUSE
+				var ticks: Array = value
+				var first: float = ticks[0]
+				var last: float = ticks[1]
+				fire_pause = Vector2i(int(first), int(last))
+			_:
+				var bounds := _bounds(dial)
+				if bounds == Vector2.ZERO: return "Unknown dial. Use " + ", ".join(PackedStringArray(dials().keys()))
+				if not (value is int or value is float) or not (value >= bounds.x and value <= bounds.y):
+					return "%s must be between %s and %s" % [dial, bounds.x, bounds.y]
+				set(dial, value)
+	return ""
+
+
+static func _valid_pause(value: Variant) -> bool:
+	if not value is Array: return false
+	var ticks: Array = value
+	if ticks.size() != 2: return false
+	for tick: Variant in ticks:
+		if not (tick is int or tick is float) or not (tick >= 0 and tick <= MAX_PAUSE): return false
+		var count: float = tick
+		if floorf(count) != count: return false
+	return ticks[0] <= ticks[1]
+
+
+static func _bounds(dial: String) -> Vector2:
+	match dial:
+		"distance": return Vector2(0.0, Field.SIZE.length())
+		"hole_margin": return Vector2(Field.HORIZON, Field.SIZE.y / 2.0)
+		"energy_reserve", "shield_goal", "jump_below": return Vector2(0.0, ShipState.FULL_POOL)
+	return Vector2.ZERO
+
+
+static func _bounded(dial: String, value: float) -> float:
+	var bounds := _bounds(dial)
+	return clampf(value, bounds.x, bounds.y)

@@ -16,6 +16,7 @@ const STICK_REST := 0.3
 var is_editing := false
 var _controls: Controls
 var _levels: Array[RobotProfile.Level]
+var _pilots: Array[Pilot] = []
 var _desktop := false
 var _agent_enabled := false
 var _agent_status := "Off"
@@ -41,6 +42,15 @@ func show_agent_access(enabled: bool, status: String) -> void:
 	_agent_enabled = enabled
 	_agent_status = status
 	_refresh()
+
+
+func show_pilots(pilots: Array[Pilot]) -> void:
+	_pilots = pilots
+	_refresh()
+
+
+func _robot(seat: int) -> ComputerPilot:
+	return _pilots[seat] as ComputerPilot if seat < _pilots.size() else null
 
 
 func show_agent_save_status(saved: bool) -> void:
@@ -133,7 +143,9 @@ func _navigate(event: InputEvent) -> void:
 				agent_access_changed.emit(not _agent_enabled)
 			else:
 				var seat := _row + _levels.size()
-				var level := posmod(_levels[seat] + (-1 if left else 1), RobotProfile.NAMES.size())
+				var robot := _robot(seat)
+				var selected := robot.profile.level if robot != null else _levels[seat]
+				var level := posmod(selected + (-1 if left else 1), RobotProfile.NAMES.size())
 				level_changed.emit(seat, level as RobotProfile.Level)
 	elif _is_key(event, KEY_LEFT):
 		_column = posmod(_column - 1, COLUMNS) as Controls.Column
@@ -161,7 +173,8 @@ func _refresh() -> void:
 		robot_rows += HEADING % "Agent access"
 		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % status)
 	for i in _levels.size():
-		var level := RobotProfile.NAMES[_levels[i]]
+		var robot := _robot(i)
+		var level := robot.profile.label() if robot != null else RobotProfile.NAMES[_levels[i]]
 		var chosen := is_editing and _row == i - _levels.size()
 		robot_rows += HEADING % ("Ship %s robot" % "AB"[i])
 		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % level)

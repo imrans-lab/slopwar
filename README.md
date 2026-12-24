@@ -57,7 +57,8 @@ The newest 20 sessions are kept, up to about 100 MB. Each line is one event in J
 ### Agent access
 
 On desktop, Agent access is off by default. Turn it on in Settings to let an agent on the same
-computer read the match. With the game running, add the lobby address to your client:
+computer read the match, seat robots in the lobby, and change robot settings. With the game
+running, add the lobby address to your client:
 
 ```sh
 claude mcp add --transport http slopwar http://127.0.0.1:19620/mcp
