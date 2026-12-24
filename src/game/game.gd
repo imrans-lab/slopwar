@@ -10,6 +10,7 @@ const TWIN_WINDOW_USEC := 80_000
 var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
 var _score: Array[int] = [0, 0]
+var _log := SessionLog.new()
 var _duel: Duel
 var _is_playing := false
 var _pad_press_usec: Dictionary[int, int] = {}
@@ -22,11 +23,21 @@ var _waiting_pads: Dictionary[int, int] = {}
 
 
 func _ready() -> void:
+	var screen := Vector2i.ZERO if DisplayServer.get_name() == "headless" else DisplayServer.screen_get_size()
+	_log.start({"version": ProjectSettings.get_setting("application/config/version", ""),
+		"godot": Engine.get_version_info()["string"], "system": OS.get_name(),
+		"gpu": RenderingServer.get_video_adapter_name(), "screen": [screen.x, screen.y]})
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_controls.load_saved()
 	_help.setup(_controls)
 	_show_lobby()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_duel):
+		_duel.finish("quit")
+	_log.stop()
 
 
 func _input(event: InputEvent) -> void:
@@ -177,18 +188,19 @@ func _show_lobby() -> void:
 	_refresh()
 
 
-func _replace_duel() -> void:
+func _replace_duel(reason: String = "lobby") -> void:
 	if _duel != null:
 		_duel.set_physics_process(false)
+		_duel.finish(reason)
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
 	add_child(_duel)
 
 
 func _next_round() -> void:
-	_replace_duel()
+	_replace_duel("next_round")
 	_duel.decided.connect(_on_decided)
-	_duel.begin(_pilots)
+	_duel.begin(_pilots, _log, randi())
 	_refresh()
 
 

@@ -12,6 +12,7 @@ const BUMP_DAMAGE := 4.0
 const START_DISTANCE := 9.0  ## The whole orbit must fit the screen, or wrapping round an edge spoils it.
 const SUBSTEPS := 2
 const VERDICT_DELAY := 2.5  ## Leaves time for the survivor to be lost as well.
+const UNDECIDED := -2
 const LOUD: Array[String] = ["alarm", "explode", "horizon", "swallow"]  ## The music dips under these.
 
 var _field := Field.new()
@@ -21,7 +22,9 @@ var _blasts: Array[Explosion] = []
 var _dice := RandomNumberGenerator.new()
 var _time := 0.0
 var _since_loss := 0.0
-var _is_decided := false
+var _winner := UNDECIDED
+var _log: SessionLog
+var _length := 0.0
 
 @onready var _camera: Camera3D = $Camera
 @onready var _hole: ShaderMaterial = ($BlackHole as MeshInstance3D).material_override
@@ -30,7 +33,6 @@ var _is_decided := false
 
 
 func _ready() -> void:
-	_dice.randomize()
 	for i in _ships.size():
 		var ship := _ships[i]
 		ship.sounded.connect(func(label: String) -> void: _sound(label, ship.body.position))
@@ -40,13 +42,26 @@ func _ready() -> void:
 
 ## Both ships start in matching circular orbits on opposite sides. The array is read live,
 ## so a player can change controllers during a round.
-func begin(pilots: Array[Pilot]) -> void:
+func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int) -> void:
 	_pilots = pilots
+	_log = session_log
+	_dice.seed = round_seed
 	var speed := sqrt(Field.GRAVITY / START_DISTANCE)
+	var starting: Array[Dictionary] = []
 	for i in _ships.size():
 		var side := Vector2.LEFT if i == 0 else Vector2.RIGHT
 		_ships[i].launch(_field, side * START_DISTANCE, side.orthogonal() * speed)
+		var body := _ships[i].body
+		starting.append({"ship": _ships[i].letter, "device": _pilots[i].device,
+			"position": [body.position.x, body.position.y], "velocity": [body.velocity.x, body.velocity.y]})
+	_log.begin_round({"seed": round_seed, "ships": starting})
 	($HUD as CanvasLayer).visible = true
+
+
+func finish(reason: String) -> void:
+	if _log != null:
+		_log.end_round({"winner": _winner_label(), "seconds": _length, "reason": reason})
+		_log = null
 
 
 func _physics_process(delta: float) -> void:
@@ -54,6 +69,8 @@ func _physics_process(delta: float) -> void:
 	_hole.set_shader_parameter("time", _time)
 	if _pilots.is_empty():
 		return
+	_length += delta
+	_log.advance()
 	_move_all(delta)
 	for i in _ships.size():
 		var ship := _ships[i]
@@ -150,13 +167,20 @@ func _find_exit(enemy: Ship) -> Vector2:
 
 
 func _judge(delta: float) -> void:
-	if _is_decided or not (_ships[0].is_dead or _ships[1].is_dead):
+	if _winner != UNDECIDED or not (_ships[0].is_dead or _ships[1].is_dead):
 		return
 	_since_loss += delta
 	if _since_loss >= VERDICT_DELAY:
-		_is_decided = true
 		var both := _ships[0].is_dead and _ships[1].is_dead
-		decided.emit(-1 if both else (1 if _ships[0].is_dead else 0))
+		_winner = -1 if both else (1 if _ships[0].is_dead else 0)
+		_log.event("round.decided", {"winner": _winner_label()})
+		decided.emit(_winner)
+
+
+func _winner_label() -> String:
+	if _winner == UNDECIDED:
+		return "unfinished"
+	return "draw" if _winner < 0 else _ships[_winner].letter
 
 
 ## Plays a sound from the side of the screen where it happens.
