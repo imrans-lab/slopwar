@@ -17,6 +17,7 @@ var _controls: Controls
 var _levels: Array[RobotProfile.Level]
 var _row := 0
 var _column := Controls.Column.GAMEPAD
+var _gamepad := -1
 var _is_waiting := false  ## For the new control to be pressed.
 var _pushed_axes: Array[int] = []  ## Sticks and triggers that must be let go before they count.
 
@@ -30,17 +31,30 @@ func setup(controls: Controls, levels: Array[RobotProfile.Level]) -> void:
 	_refresh()
 
 
-func open(from_gamepad: bool) -> void:
+func open(gamepad: int) -> void:
 	is_editing = true
 	_is_waiting = false
-	_column = Controls.Column.GAMEPAD if from_gamepad else Controls.Column.LEFT_KEYS
+	_gamepad = gamepad
+	_pushed_axes.clear()
+	_column = Controls.Column.GAMEPAD if gamepad >= 0 else Controls.Column.LEFT_KEYS
 	_refresh()
+
+
+func release_gamepad(device: int) -> void:
+	if _gamepad == device:
+		_gamepad = -1
+		_pushed_axes.clear()
 
 
 ## Takes every event while editing.
 func handle(event: InputEvent) -> void:
+	var from_gamepad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if from_gamepad and _gamepad >= 0 and event.device != _gamepad:
+		return
 	if _is_resting(event):
 		return
+	if from_gamepad and _gamepad < 0:
+		_gamepad = event.device
 	if _is_waiting:
 		_take(event)
 	else:

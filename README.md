@@ -25,6 +25,7 @@ starts when both ships have a player.
 
 To change the ship controls, press **left bumper** or **Tab** in the lobby or while paused. Your
 choices are saved. All gamepads share one layout.
+In Settings, choose Easy, Normal, Hard, or Extreme for each ship's robot.
 
 - A hit with no shield left destroys you. So does touching the black hole.
 - Missiles cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.

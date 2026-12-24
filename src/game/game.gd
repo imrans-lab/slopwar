@@ -79,7 +79,7 @@ func _input(event: InputEvent) -> void:
 		_seat_computer(_pilots.find(null))
 	elif _help.visible and _is_press(event, [KEY_TAB], [JOY_BUTTON_LEFT_SHOULDER]):
 		_waiting_pads.clear()
-		_help.open(event is InputEventJoypadButton)
+		_help.open(event.device if event is InputEventJoypadButton else -1)
 	elif _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
 	elif (_controls.is_key_free(KEY_F12) and _is_press(event, [KEY_F12], [])) \
@@ -176,8 +176,7 @@ func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
 	var result := _settings.save(SETTINGS_FILE)
 	if result != OK:
 		push_warning("Could not save robot settings: " + error_string(result))
-	if not _is_playing:
-		_refresh()
+	_refresh()
 
 
 ## Gives the device the first free seat.
@@ -249,6 +248,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 		_log.event("gamepad.connected", {"device": device, "name": _pad_names[device]})
 		return
 	_log.event("gamepad.lost", {"device": device, "name": _pad_names.get(device, "Gamepad")})
+	_help.release_gamepad(device)
 	_pad_names.erase(device)
 	_pad_press_usec.erase(device)
 	_waiting_pads.erase(device)

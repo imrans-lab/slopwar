@@ -35,9 +35,9 @@ func _init(preset: Level = Level.NORMAL) -> void:
 	level = preset
 	match level:
 		Level.EASY:
-			aim_error = 0.12
+			aim_error = 0.16
 			danger_ticks = 48
-			fire_pause = Vector2i(80, 210)
+			fire_pause = Vector2i(120, 280)
 			jump_below = 0.0
 		Level.HARD:
 			aim_error = 0.03
@@ -45,7 +45,8 @@ func _init(preset: Level = Level.NORMAL) -> void:
 			jump_below = 20.0
 		Level.EXTREME:
 			aim_error = 0.0
-			fire_pause = Vector2i.ZERO
+			fire_pause = Vector2i(20, 60)
+			shield_goal = 40.0
 			dodge = true
 
 
@@ -63,6 +64,7 @@ func copy() -> RobotProfile:
 
 
 func dials() -> Dictionary:
-	return {"weapon": WEAPONS[weapon], "fire_pause": [fire_pause.x, fire_pause.y],
+	var pause: Array[int] = [fire_pause.x, fire_pause.y]
+	return {"weapon": WEAPONS[weapon], "fire_pause": pause,
 		"distance": distance, "hole_margin": hole_margin, "energy_reserve": energy_reserve,
 		"shield_goal": shield_goal, "jump_below": jump_below, "dodge": dodge}
