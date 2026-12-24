@@ -5,15 +5,14 @@ extends Node
 const DUEL := preload("res://src/game/duel.tscn")
 const NAMES: Array[String] = ["Ship A", "Ship B"]
 const NEXT_ROUND_DELAY := 2.5
-const TWIN_WINDOW_MS := 80
+const TWIN_WINDOW_USEC := 80_000
 
 var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
 var _score: Array[int] = [0, 0]
 var _duel: Duel
 var _is_playing := false
-var _last_seat_ms := -1000
-var _last_seat_device := Pilot.NO_DEVICE
+var _pad_press_usec: Dictionary[int, int] = {}
 var _ignored_twins: Dictionary[int, int] = {}
 
 @onready var _title: Label = $HUD/Title
@@ -37,7 +36,9 @@ func _input(event: InputEvent) -> void:
 			_refresh()
 		return
 	var device := Pilot.joining_device(event, _controls)
-	if device != Pilot.NO_DEVICE and null in _pilots:
+	if device >= 0:
+		_seat_pad(device)
+	elif device != Pilot.NO_DEVICE:
 		_seat(device)
 	elif _is_press(event, [KEY_F3], []):
 		_seat_computer(0)
@@ -60,7 +61,7 @@ func _input(event: InputEvent) -> void:
 		if get_tree().paused:
 			_show_lobby()
 		elif not _is_playing:
-			_pilots.assign([null, null])
+			_pilots = [null, null]
 			_refresh()
 
 
@@ -80,25 +81,66 @@ func _seat_computer(seat: int) -> void:
 
 ## Gives the device the first free seat.
 func _seat(device: int) -> void:
-	if _ignored_twins.has(device):
+	var seat := _pilots.find(null)
+	if seat < 0 or _help.is_editing:
 		return
 	for pilot in _pilots:
 		if pilot != null and pilot.device == device:
 			return
-	# Steam can show one controller twice, as itself and as a Steam pad. Both report the same
-	# press at the same moment. Keep the first until one of the devices disconnects.
-	if device >= 0:
-		var now := Time.get_ticks_msec()
-		if _last_seat_device >= 0 and now - _last_seat_ms < TWIN_WINDOW_MS \
-				and _is_steam_pad(device) != _is_steam_pad(_last_seat_device):
-			_ignored_twins[device] = _last_seat_device
+	_fill(seat, Pilot.new(device, _controls))
+
+
+func _seat_pad(device: int) -> void:
+	var pressed_at := Time.get_ticks_usec()
+	_pad_press_usec[device] = pressed_at
+	for pilot in _pilots:
+		if pilot != null and pilot.device == device:
 			return
-		_last_seat_ms = now
-		_last_seat_device = device
-	_fill(_pilots.find(null), Pilot.new(device, _controls))
+	var partners := _pad_partners(device)
+	if not partners.is_empty():
+		var twin := _partner_press(partners, pressed_at)
+		# Either device can report a mirrored press first. A later independent press clears the pair.
+		if twin == Pilot.NO_DEVICE:
+			var roster := _pilots
+			await get_tree().create_timer(TWIN_WINDOW_USEC / 1_000_000.0, true, false, true).timeout
+			if not is_same(roster, _pilots) or not _pad_press_usec.has(device) \
+					or _pad_press_usec[device] != pressed_at:
+				return
+			twin = _partner_press(_pad_partners(device), pressed_at)
+		if twin != Pilot.NO_DEVICE:
+			_ignored_twins[device] = twin
+			return
+		_ignored_twins.erase(device)
+	_seat(device)
+
+
+func _pad_partners(device: int) -> Array[int]:
+	var partners: Array[int] = []
+	if _ignored_twins.has(device):
+		partners.append(_ignored_twins[device])
+	var is_steam := _is_steam_pad(device)
+	for pilot in _pilots:
+		if pilot != null and pilot.device >= 0 and pilot.device not in partners \
+				and _is_steam_pad(pilot.device) != is_steam:
+			partners.append(pilot.device)
+	return partners
+
+
+func _partner_press(devices: Array[int], pressed_at: int) -> int:
+	var twin := Pilot.NO_DEVICE
+	var closest := TWIN_WINDOW_USEC
+	for device in devices:
+		if _pad_press_usec.has(device):
+			var gap := absi(_pad_press_usec[device] - pressed_at)
+			if gap <= closest:
+				closest = gap
+				twin = device
+	return twin
 
 
 func _is_steam_pad(device: int) -> bool:
+	if device not in Input.get_connected_joypads():
+		return false
 	return Input.get_joy_info(device).has("steam_input_index") \
 		or Input.get_joy_name(device).contains("Steam Virtual")
 
@@ -106,8 +148,6 @@ func _is_steam_pad(device: int) -> bool:
 ## The match starts, or goes on, when both seats are taken.
 func _fill(seat: int, pilot: Pilot) -> void:
 	_pilots[seat] = pilot
-	if _is_playing:
-		_duel.pilot_joined(seat)
 	if null not in _pilots:
 		get_tree().paused = false
 		if not _is_playing:
@@ -119,8 +159,7 @@ func _fill(seat: int, pilot: Pilot) -> void:
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if connected:
 		return
-	if device == _last_seat_device:
-		_last_seat_device = Pilot.NO_DEVICE
+	_pad_press_usec.erase(device)
 	for twin: int in _ignored_twins.keys():
 		if twin == device or _ignored_twins[twin] == device:
 			_ignored_twins.erase(twin)

@@ -49,10 +49,6 @@ func begin(pilots: Array[Pilot]) -> void:
 	($HUD as CanvasLayer).visible = true
 
 
-func pilot_joined(seat: int) -> void:
-	_ships[seat].pilot_joined()
-
-
 func _physics_process(delta: float) -> void:
 	_time += delta
 	_hole.set_shader_parameter("time", _time)

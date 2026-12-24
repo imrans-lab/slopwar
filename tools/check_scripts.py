@@ -98,11 +98,18 @@ def scan(project: Path, env: dict[str, str], log: Path) -> tuple[list[str], int]
     return problems, len(scripts)
 
 
+def ignore_generated(folder: str, names: list[str]) -> set[str]:
+    ignored = {".git", ".godot"}
+    if Path(folder) == ROOT:
+        ignored.add("build")
+    return ignored.intersection(names)
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder).resolve()
         project = work / "project"
-        shutil.copytree(ROOT, project, ignore=shutil.ignore_patterns(".git", ".godot", "build"))
+        shutil.copytree(ROOT, project, ignore=ignore_generated)
         env = os.environ | {f"XDG_{kind}_HOME": str(work / kind.lower()) for kind in ("DATA", "CONFIG", "CACHE")}
         if sys.platform == "darwin":
             env["HOME"] = str(work / "home")

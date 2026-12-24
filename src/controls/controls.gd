@@ -68,7 +68,7 @@ func label(column: Column, action: Action) -> String:
 	var name := OS.get_keycode_string(key)
 	# Keep keypad positions named even when the layout translates one to a navigation key.
 	if DisplayServer.get_name() != "headless" and not name.begins_with("Kp "):
-		var mapped := DisplayServer.keyboard_get_keycode_from_physical(key)
+		var mapped := DisplayServer.keyboard_get_label_from_physical(key)
 		if mapped != KEY_NONE:
 			name = OS.get_keycode_string(mapped)
 	return name.replace("Kp ", "Numpad ")
@@ -124,10 +124,14 @@ func _save() -> void:
 
 ## Missing entries use defaults. An invalid group goes back to defaults as a whole.
 func load_saved() -> void:
-	var file := ConfigFile.new()
-	if file.load(FILE) != OK:
-		return  # Nothing saved yet.
 	_codes = _defaults()
+	var file := ConfigFile.new()
+	var result := file.load(FILE)
+	if result == ERR_FILE_NOT_FOUND:
+		return
+	if result != OK:
+		push_warning("Could not load saved controls: %s. Using defaults." % error_string(result))
+		return
 	_load_group(file, [Column.GAMEPAD], "gamepad")
 	_load_group(file, [Column.LEFT_KEYS, Column.RIGHT_KEYS], "keyboard")
 

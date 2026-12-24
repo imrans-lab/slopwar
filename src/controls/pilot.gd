@@ -11,6 +11,9 @@ const PRESSED := 0.2
 var device: int  ## A gamepad number, LEFT_KEYS, RIGHT_KEYS or COMPUTER.
 var _controls: Controls
 var _column := Controls.Column.GAMEPAD
+var _waiting_for_release: Array[Controls.Action] = [
+	Controls.Action.MISSILE, Controls.Action.BEAM, Controls.Action.HYPERSPACE,
+]
 
 
 func _init(source: int, controls: Controls) -> void:
@@ -46,9 +49,9 @@ func read(_me: Ship, _enemy: Ship, _missiles: Array[Missile]) -> Orders:
 		orders.turn += float(_steers(JOY_BUTTON_DPAD_RIGHT)) - float(_steers(JOY_BUTTON_DPAD_LEFT))
 	orders.turn = clampf(orders.turn, -1.0, 1.0)
 	orders.thrust = _held(Controls.Action.THRUST)
-	orders.missile = _held(Controls.Action.MISSILE)
-	orders.beam = _held(Controls.Action.BEAM)
-	orders.hyperspace = _held(Controls.Action.HYPERSPACE)
+	orders.missile = _held_after_join(Controls.Action.MISSILE)
+	orders.beam = _held_after_join(Controls.Action.BEAM)
+	orders.hyperspace = _held_after_join(Controls.Action.HYPERSPACE)
 	orders.transfer = int(_held(Controls.Action.TO_SHIELD)) - int(_held(Controls.Action.TO_ENERGY))
 	return orders
 
@@ -59,6 +62,16 @@ func _strength(action: Controls.Action) -> float:
 
 func _held(action: Controls.Action) -> bool:
 	return _strength(action) > PRESSED
+
+
+## A control held on joining cannot fire or jump until released.
+func _held_after_join(action: Controls.Action) -> bool:
+	var held := _held(action)
+	if action not in _waiting_for_release:
+		return held
+	if not held:
+		_waiting_for_release.erase(action)
+	return false
 
 
 func _steers(button: JoyButton) -> bool:

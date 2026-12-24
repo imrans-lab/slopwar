@@ -23,7 +23,6 @@ const SHOT_COST := 1.0
 const JUMP_COST := 8.0
 const MISSILE_RELOAD := 0.4
 const BEAM_RELOAD := 1.0
-const JOIN_WEAPON_DELAY := 0.5
 const BEAM_DAMAGE := 2.0
 const BEAM_TIME := 0.5  ## Distant time, because light is not slowed.
 const BEAM_RANGE := 45.0
@@ -49,7 +48,7 @@ var jump := HyperspaceJump.new()
 var _flames: Node3D
 var _thrusting := false
 var _jump_held := false
-var _missile_at := 0.0
+var _missile_at := 0.5
 var _beam_at := 0.0
 var _alarm_at := 0.0
 var _alarms_left := 0  ## A few alarms per scare, so nobody learns to ignore them.
@@ -79,15 +78,7 @@ func launch(space: Field, at: Vector2, velocity: Vector2) -> void:
 	field = space
 	body = GravityWell.Body.new(at, velocity)
 	facing = velocity.angle()
-	pilot_joined()
 	visible = true
-
-
-## Joining can leave the jump or fire button held. Wait for a new jump press and give fire time to clear.
-func pilot_joined() -> void:
-	_jump_held = true
-	_missile_at = maxf(_missile_at, body.clock + JOIN_WEAPON_DELAY)
-	_beam_at = maxf(_beam_at, body.clock + JOIN_WEAPON_DELAY)
 
 
 func nose() -> Vector2:
@@ -197,11 +188,12 @@ func fall() -> void:
 	sounded.emit("horizon")
 
 
-## How far the beam reaches from the nose: to the target's shield, the hole, or off the screen.
-func _beam_reach(target: Ship) -> float:
-	var start := body.position + nose() * NOSE
-	if field.is_captured(start):
-		return 0.0
+func _beam_starts_inside_horizon(start: Vector2) -> bool:
+	return start.length_squared() < Field.HORIZON * Field.HORIZON
+
+
+## How far a beam outside the horizon reaches: to the target's shield, the hole, or off the screen.
+func _beam_reach(start: Vector2, target: Ship) -> float:
 	var far := start + nose() * BEAM_RANGE
 	var part := 1.0
 	var hole := Geometry2D.segment_intersects_circle(start, far, Vector2.ZERO, Field.HORIZON)
@@ -217,6 +209,8 @@ func _beam_reach(target: Ship) -> float:
 func _beam_hit(start: Vector2, far: Vector2, target: Ship) -> float:
 	if start.distance_to(target.body.position) < Duel.SHIELD_RADIUS:
 		return 0.0
+	if start == far:
+		return -1.0
 	return Geometry2D.segment_intersects_circle(start, far, target.body.position, Duel.SHIELD_RADIUS)
 
 
@@ -224,10 +218,10 @@ func _beam_hit(start: Vector2, far: Vector2, target: Ship) -> float:
 func beam_hits(target: Ship) -> bool:
 	if is_dead or _beam_left <= 0.0 or _beam_landed or not target.is_here():
 		return false
-	var reach := _beam_reach(target)
-	if reach <= 0.0:
-		return false
 	var start := body.position + nose() * NOSE
+	if _beam_starts_inside_horizon(start):
+		return false
+	var reach := _beam_reach(start, target)
 	return _beam_hit(start, start + nose() * reach * 1.001, target) >= 0.0
 
 
@@ -258,7 +252,8 @@ func show_now(target: Ship, delta: float) -> void:
 	_bubble.position = at
 	(_bubble.material_override as ShaderMaterial).set_shader_parameter("strength", 1.6 * _bubble_left / BUBBLE_TIME)
 	if _beam.visible:  # Fixed to the nose, so it swings and drifts with the ship.
-		var reach := _beam_reach(target)
+		var start := body.position + nose() * NOSE
+		var reach := 0.0 if _beam_starts_inside_horizon(start) else _beam_reach(start, target)
 		if reach <= 0.0:
 			_beam.visible = false
 			return
