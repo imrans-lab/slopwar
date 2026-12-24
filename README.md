@@ -68,8 +68,14 @@ godot --path .
 
 To change the game, read [CONTRIBUTOR.md](CONTRIBUTOR.md) first.
 
-GitHub Actions builds the game for Linux, Windows and macOS on every push to `main` and every pull
-request. The macOS build is not notarized, so macOS asks you to allow it in Privacy & Security first.
+GitHub Actions builds the game for Linux, Windows, macOS, Web, Android and iOS on every push to
+`main` and every pull request. The macOS build is not notarized, so macOS asks you to allow it in
+Privacy & Security first.
+
+- **Web.** Unpack the artifact, serve its files over HTTP and open `index.html` in your browser.
+- **Android.** Install the arm64 debug APK on a device to try the build.
+- **iOS.** The archive contains the Xcode project and an unsigned device build. To install it on a
+  device, set up signing for the project in Xcode and build it again.
 
 ## Layout
 

@@ -61,6 +61,9 @@ jobs:
           - { name: Linux, runner: ubuntu-24.04, result: build/slopwar-linux.tar.gz }
           - { name: Windows, runner: windows-latest, result: build/windows }
           - { name: macOS, runner: macos-15, result: build/macos/slopwar.zip }
+          - { name: Web, runner: ubuntu-24.04, result: build/web, template: web_nothreads_release.zip }
+          - { name: Android, runner: ubuntu-24.04, result: build/android/Slopwar.apk, template: android_debug.apk }
+          - { name: iOS, runner: macos-15, result: build/slopwar-ios.tar.gz, template: ios.zip }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -78,13 +81,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/godot-ci
-          key: godot-${{ runner.os }}-${{ hashFiles('.github/scripts/install_godot.sh') }}
+          key: godot-${{ matrix.name }}-${{ hashFiles('.github/scripts/install_godot.sh') }}
       - name: Install Godot
-        run: .github/scripts/install_godot.sh
+        run: .github/scripts/install_godot.sh '${{ matrix.template }}'
       - name: Build Steam controller support
+        if: ${{ !matrix.template }}
         run: python tools/build.py native
       - name: Export the game
-        run: .github/scripts/export_game.sh
+        run: .github/scripts/export_game.sh '${{ matrix.name }}'
       - uses: actions/upload-artifact@v4
         with:
           name: slopwar-${{ matrix.name }}

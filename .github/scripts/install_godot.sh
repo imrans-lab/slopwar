@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts Godot and this system's export template into ~/godot-ci, checked against the official
+# Puts Godot and the selected export template into ~/godot-ci, checked against the official
 # checksums, and tells later steps where Godot is.
 set -euo pipefail
 
@@ -31,6 +31,7 @@ macOS)
 	template_dir="$HOME/Library/Application Support/Godot/export_templates"
 	;;
 esac
+template="${1:-$template}"
 
 fetch() { # name, checksum
 	curl --fail --silent --show-error --location --retry 3 --output "$1" "$base/$1"
