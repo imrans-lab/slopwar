@@ -3,6 +3,7 @@ extends PanelContainer
 ## Lets players change robot levels and controls with a gamepad or keyboard.
 
 signal level_changed(seat: int, level: RobotProfile.Level)
+signal agent_access_changed(enabled: bool)
 
 const ROWS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -15,6 +16,9 @@ const STICK_REST := 0.3
 var is_editing := false
 var _controls: Controls
 var _levels: Array[RobotProfile.Level]
+var _desktop := false
+var _agent_enabled := false
+var _agent_status := "Off"
 var _row := 0
 var _column := Controls.Column.GAMEPAD
 var _gamepad := -1
@@ -24,10 +28,17 @@ var _pushed_axes: Array[int] = []  ## Sticks and triggers that must be let go be
 @onready var _text: RichTextLabel = $Controls
 
 
-func setup(controls: Controls, levels: Array[RobotProfile.Level]) -> void:
+func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool) -> void:
 	_controls = controls
 	_levels = levels
+	_desktop = desktop
 	_row = -_levels.size()
+	_refresh()
+
+
+func show_agent_access(enabled: bool, status: String) -> void:
+	_agent_enabled = enabled
+	_agent_status = status
 	_refresh()
 
 
@@ -94,7 +105,7 @@ func _navigate(event: InputEvent) -> void:
 			stick.x = motion.axis_value
 		elif motion.axis == JOY_AXIS_LEFT_Y:
 			stick.y = motion.axis_value
-	var first := -_levels.size()
+	var first := -_levels.size() - int(_desktop)
 	var confirm := _is_key(event, KEY_ENTER) or _is_button(event, JOY_BUTTON_A)
 	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) or _is_button(event, JOY_BUTTON_B) \
 			or _is_button(event, JOY_BUTTON_START):
@@ -109,9 +120,12 @@ func _navigate(event: InputEvent) -> void:
 		var left := _is_key(event, KEY_LEFT) or _is_button(event, JOY_BUTTON_DPAD_LEFT) or stick.x < 0.0
 		var right := _is_key(event, KEY_RIGHT) or _is_button(event, JOY_BUTTON_DPAD_RIGHT) or stick.x > 0.0
 		if left or right or confirm:
-			var seat := _row - first
-			var level := posmod(_levels[seat] + (-1 if left else 1), RobotProfile.NAMES.size())
-			level_changed.emit(seat, level as RobotProfile.Level)
+			if _desktop and _row == first:
+				agent_access_changed.emit(not _agent_enabled)
+			else:
+				var seat := _row + _levels.size()
+				var level := posmod(_levels[seat] + (-1 if left else 1), RobotProfile.NAMES.size())
+				level_changed.emit(seat, level as RobotProfile.Level)
 	elif _is_key(event, KEY_LEFT):
 		_column = posmod(_column - 1, COLUMNS) as Controls.Column
 	elif _is_key(event, KEY_RIGHT):
@@ -132,6 +146,10 @@ func _is_button(event: InputEvent, button: JoyButton) -> bool:
 
 func _refresh() -> void:
 	var robot_rows := ""
+	if _desktop:
+		var chosen := is_editing and _row == -_levels.size() - 1
+		robot_rows += HEADING % "Agent access"
+		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % _agent_status)
 	for i in _levels.size():
 		var level := RobotProfile.NAMES[_levels[i]]
 		var chosen := is_editing and _row == i - _levels.size()

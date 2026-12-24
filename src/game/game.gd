@@ -5,6 +5,7 @@ extends Node
 const DUEL := preload("res://src/game/duel.tscn")
 const NAMES: Array[String] = ["Ship A", "Ship B"]
 const SETTINGS_FILE := "user://settings.cfg"
+const AGENT_SERVER := "res://src/mcp/mcp_http.gd"
 const NEXT_ROUND_DELAY := 2.5
 const TWIN_WINDOW_USEC := 80_000
 
@@ -21,6 +22,7 @@ var _waiting_pads: Dictionary[int, int] = {}
 var _pad_names: Dictionary[int, String] = {}
 var _mark_until := 0
 var _frame_at := 0
+var _agent: RefCounted
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
@@ -47,12 +49,18 @@ func _ready() -> void:
 		_on_joy_connection_changed(device, true)
 	_controls.changed.connect(func(bindings: Array[PackedInt32Array]) -> void:
 		_log.event("controls.changed", {"mark": _mark_shortcuts(), "bindings": bindings}))
-	_help.setup(_controls, _robot_levels)
+	var desktop := OS.has_feature("pc") and not OS.has_feature("web")
+	_help.setup(_controls, _robot_levels, desktop)
 	_help.level_changed.connect(_set_robot_level)
+	if desktop:
+		_help.agent_access_changed.connect(_set_agent_access)
+		if _settings.get_value("agent", "enabled", false) == true:
+			_apply_agent_access(true)
 	_show_lobby()
 
 
 func _exit_tree() -> void:
+	_stop_agent()
 	if is_instance_valid(_duel):
 		_duel.finish("quit")
 	_log.stop()
@@ -173,10 +181,71 @@ func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
 			_log.event("robot.profile", {"ship": "ab"[seat], "robot_level": name_of_level,
 				"robot_dials": robot.profile.dials()})
 	_settings.set_value("robots", "ab"[seat], name_of_level)
+	_save_settings()
+	_refresh()
+
+
+func _save_settings() -> void:
 	var result := _settings.save(SETTINGS_FILE)
 	if result != OK:
-		push_warning("Could not save robot settings: " + error_string(result))
+		push_warning("Could not save settings: " + error_string(result))
+
+
+func _set_agent_access(enabled: bool) -> void:
+	_apply_agent_access(enabled)
+	_settings.set_value("agent", "enabled", enabled)
+	_save_settings()
 	_refresh()
+
+
+func _apply_agent_access(enabled: bool) -> void:
+	_stop_agent()
+	var status := "Off"
+	if enabled:
+		# Load by path so the portable export can omit the entire server.
+		var script := load(AGENT_SERVER) as GDScript
+		var result: int = ERR_CANT_CREATE
+		if script != null and script.can_instantiate():
+			_agent = script.new()
+			var identity := {"name": "Slopwar", "version": ProjectSettings.get_setting("application/config/version", "")}
+			result = _agent.call("start", _match_status, _log_agent_request, identity)
+		if result == OK:
+			get_tree().process_frame.connect(Callable(_agent, "poll"))
+			status = "On"
+		else:
+			status = "Port unavailable"
+			_agent = null
+			_log.event("agent.listen_failed", {"reason": error_string(result)})
+	_help.show_agent_access(enabled, status)
+
+
+func _stop_agent() -> void:
+	if _agent != null:
+		get_tree().process_frame.disconnect(Callable(_agent, "poll"))
+		_agent.call("stop")
+		_agent = null
+
+
+func _log_agent_request(method: String, status: int, reason: String) -> void:
+	_log.event("agent.request", {"method": method, "status": status, "reason": reason})
+
+
+func _match_status() -> Dictionary:
+	var ships: Array[Dictionary] = []
+	if _is_playing:
+		ships = _duel.ship_pools()
+	for i in _pilots.size():
+		if not _is_playing:
+			ships.append({"ship": "ab"[i], "energy": null, "shield": null})
+		var pilot := _pilots[i]
+		var robot := pilot as ComputerPilot
+		ships[i]["pilot"] = "empty" if pilot == null else ("robot" if robot != null else "person")
+		if robot != null:
+			ships[i]["robot_level"] = RobotProfile.NAMES[robot.profile.level]
+			ships[i]["robot_dials"] = robot.profile.dials()
+	var state := "paused" if get_tree().paused else "playing"
+	return {"state": state if _is_playing else "lobby", "score": _score.duplicate(), "ships": ships,
+		"round": _log.round_number() if _is_playing else 0, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
 
 
 ## Gives the device the first free seat.
@@ -331,6 +400,8 @@ func _refresh() -> void:
 		_message.text = "\n".join(lines)
 	elif paused:
 		_message.text = "Paused\nStart or Esc: continue     Back or Backspace: end the match"
+	if not _is_playing and _agent != null:
+		_message.text += "\nAgent access: " + str(_agent.call("address"))
 
 
 func _toggle_fullscreen() -> void:

@@ -98,11 +98,20 @@ func _physics_process(delta: float) -> void:
 		decided.emit(_rules.winner)
 	if tick % Engine.physics_ticks_per_second == 0:
 		var states: Array[Array] = []
-		var pools: Array[Dictionary] = []
 		for ship in _rules.ships:
 			states.append(ship.log_state())
-			pools.append({"ship": ship.letter, "energy": ship.energy, "shield": ship.shield})
-		_log.checkpoint(states, pools)
+		_log.checkpoint(states, ship_pools())
+
+
+func elapsed_seconds() -> float:
+	return _rules.length
+
+
+func ship_pools() -> Array[Dictionary]:
+	var pools: Array[Dictionary] = []
+	for ship in _rules.ships:
+		pools.append({"ship": ship.letter, "energy": ship.energy, "shield": ship.shield})
+	return pools
 
 
 func _log_bump(a: String, b: String) -> void:
