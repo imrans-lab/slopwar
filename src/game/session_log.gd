@@ -4,8 +4,9 @@ extends Logger
 
 const FOLDER := "user://logs/sessions"
 const KEEP := 20
+const MAX_BYTES := 100_000_000
 const ERROR_LIMIT := 200
-const ORDER_FIELDS := ["tick", "turn", "thrust", "missile", "beam", "hyperspace", "transfer"]
+const ORDER_FIELDS: Array[String] = ["tick", "turn", "thrust", "missile", "beam", "hyperspace", "transfer"]
 
 var _file: FileAccess
 var _mutex := Mutex.new()
@@ -19,7 +20,8 @@ var _orders: Dictionary[String, Array] = {}
 var _last_orders: Dictionary[String, Array] = {}
 var _names := PackedStringArray()
 # Keep Godot's resource paths, but drop machine paths from free-form diagnostics.
-var _paths := RegEx.create_from_string(r"""(?<![\w.:/])(?:file:/+|[A-Za-z]:/|/+)[^\r\n"'<>]*""")
+var _paths := RegEx.create_from_string(r"""(?:res|user)://[^\s"<>:;,]*(*SKIP)(*F)|""" +
+	r"""(?:(?i:file:)/+|(?<!\w)[A-Za-z]:/|/+)(?:(?![ \t]?(?:res|user)://)[^\r\n])*""")
 
 
 func start() -> void:
@@ -87,7 +89,7 @@ func event(kind: String, details: Dictionary = {}, severity: String = "INFO") ->
 
 ## Only the match thread touches order batches.
 func capture_orders(ship: String, orders: Orders) -> void:
-	var values := [orders.turn, orders.thrust, orders.missile, orders.beam, orders.hyperspace, orders.transfer]
+	var values: Array = [orders.turn, orders.thrust, orders.missile, orders.beam, orders.hyperspace, orders.transfer]
 	if _last_orders.has(ship) and _last_orders[ship] == values:
 		return
 	_last_orders[ship] = values
@@ -102,9 +104,10 @@ func flush_orders() -> void:
 	_orders.clear()
 
 
-func checkpoint(states: Array) -> void:
+func checkpoint(states: Array[Array]) -> void:
 	flush_orders()
-	event("round.checksum", {"checksum": JSON.stringify(states, "", true, true).sha256_text()}, "DEBUG")
+	event("round.checksum", {"checksum": JSON.stringify(states, "", true, true).sha256_text(),
+		"fps": Engine.get_frames_per_second()}, "DEBUG")
 
 
 func safe_text(text: String) -> String:
@@ -142,7 +145,7 @@ func _write(kind: String, details: Dictionary, severity: String) -> void:
 	if _in_round:
 		row.merge({"round": _round, "tick": _tick})
 	row.merge(details)
-	var written := _file.store_line(JSON.stringify(row, "", true, true))
+	var written := _file.store_line(JSON.stringify(row, "", false, true))
 	_file.flush()
 	if not written or _file.get_error() != OK:
 		_file = null
@@ -154,16 +157,23 @@ func _prune(current: String) -> void:
 	var folder := DirAccess.open(FOLDER)
 	if folder == null:
 		return
-	var sessions: Array[String] = []
+	var filename := RegEx.create_from_string(r"\Asession-[0-9]{13}-[0-9]{10}\.jsonl\z")
+	var sessions: Dictionary[String, int] = {}
+	var bytes := 0
 	for name in folder.get_files():
-		var parts := name.get_basename().split("-")
-		if name != current and name.ends_with(".jsonl") and parts.size() == 3 and parts[0] == "session" \
-				and parts[1].is_valid_int() and parts[2].is_valid_int():
-			sessions.append(name)
-	for i in maxi(0, sessions.size() - KEEP + 1):
-		if folder.remove(sessions[i]) != OK:
+		if name != current and filename.search(name) != null and not folder.is_link(name):
+			var size := FileAccess.get_size(FOLDER.path_join(name))
+			if size >= 0:
+				sessions[name] = size
+				bytes += size
+	for name: String in sessions.keys():
+		if sessions.size() < KEEP and (bytes < MAX_BYTES or sessions.size() == 1):
+			break
+		if folder.remove(name) != OK:
 			push_warning("Could not remove an old Slopwar session log.")
 			break
+		bytes -= sessions[name]
+		sessions.erase(name)
 
 
 func _warn_unavailable() -> void:

@@ -37,7 +37,8 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	for device in Input.get_connected_joypads():
 		_on_joy_connection_changed(device, true)
-	_controls.changed.connect(func() -> void: _log.event("controls.changed", {"mark": _mark_shortcuts()}))
+	_controls.changed.connect(func(bindings: Array[PackedInt32Array]) -> void:
+		_log.event("controls.changed", {"mark": _mark_shortcuts(), "bindings": bindings}))
 	_help.setup(_controls)
 	_show_lobby()
 
@@ -120,7 +121,10 @@ func _is_press(event: InputEvent, keys: Array[Key], buttons: Array[JoyButton]) -
 func _seat_computer(seat: int) -> void:
 	if seat >= 0 and _pilots[seat] == null:
 		var robot := _new_robot(seat)
-		_log.event("robot.added", {"ship": "ab"[seat], "seed": robot.round_seed})
+		var details := {"ship": "ab"[seat]}
+		if _is_playing:
+			details["seed"] = robot.round_seed
+		_log.event("robot.added", details)
 		_fill(seat, robot)
 
 

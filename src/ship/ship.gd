@@ -96,6 +96,7 @@ func is_moving() -> bool:
 	return is_falling or (not is_dead and not jump.is_away())
 
 
+## A checksum row mixes the ship's numeric state and flags.
 func log_state() -> Array:
 	return [body.position.x, body.position.y, body.velocity.x, body.velocity.y, body.clock,
 		facing, shield, energy, transferring, is_dead, is_falling, jump.phase, _jump_held,
