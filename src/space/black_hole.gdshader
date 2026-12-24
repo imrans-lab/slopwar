@@ -36,12 +36,13 @@ vec3 starfield(vec3 d) {
 		float seed = hash(cell + float(layer) * 71.0);
 		if (seed > .985) {
 			vec3 centre = cell + .3 + .4 * vec3(hash(cell + 3.1), hash(cell + 7.7), hash(cell + 13.3));
-			float spot = smoothstep(.17, .0, length(p - centre));
+			float spot = 1.0 - smoothstep(0.0, .17, length(p - centre));
 			colour += spot * mix(vec3(1.0, .75, .55), vec3(.6, .75, 1.0), hash(cell + 21.0)) * (seed - .984) * 130.0;
 		}
 	}
 	float cloud = fbm(d * 2.6 + 4.0);
-	float band = exp(-7.0 * pow(dot(d, normalize(vec3(.3, .8, .45))), 2.0));
+	float latitude = dot(d, normalize(vec3(.3, .8, .45)));
+	float band = exp(-7.0 * latitude * latitude);
 	return colour + vec3(.018, .022, .055) * cloud + vec3(.075, .035, .085) * band * cloud * cloud * 2.0;
 }
 

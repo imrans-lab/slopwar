@@ -13,7 +13,8 @@ var _score: Array[int] = [0, 0]
 var _duel: Duel
 var _is_playing := false
 var _last_seat_ms := -1000
-var _last_seat_was_steam := false
+var _last_seat_device := Pilot.NO_DEVICE
+var _ignored_twins: Dictionary[int, int] = {}
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
@@ -79,25 +80,34 @@ func _seat_computer(seat: int) -> void:
 
 ## Gives the device the first free seat.
 func _seat(device: int) -> void:
+	if _ignored_twins.has(device):
+		return
 	for pilot in _pilots:
 		if pilot != null and pilot.device == device:
 			return
 	# Steam can show one controller twice, as itself and as a Steam pad. Both report the same
-	# press at the same moment, so take only the first.
-	var is_steam := device >= 0 and (Input.get_joy_info(device).has("steam_input_index") \
-		or Input.get_joy_name(device).contains("Steam Virtual"))
-	var now := Time.get_ticks_msec()
-	if device >= 0 and now - _last_seat_ms < TWIN_WINDOW_MS and is_steam != _last_seat_was_steam:
-		return
+	# press at the same moment. Keep the first until one of the devices disconnects.
 	if device >= 0:
+		var now := Time.get_ticks_msec()
+		if _last_seat_device >= 0 and now - _last_seat_ms < TWIN_WINDOW_MS \
+				and _is_steam_pad(device) != _is_steam_pad(_last_seat_device):
+			_ignored_twins[device] = _last_seat_device
+			return
 		_last_seat_ms = now
-		_last_seat_was_steam = is_steam
+		_last_seat_device = device
 	_fill(_pilots.find(null), Pilot.new(device, _controls))
+
+
+func _is_steam_pad(device: int) -> bool:
+	return Input.get_joy_info(device).has("steam_input_index") \
+		or Input.get_joy_name(device).contains("Steam Virtual")
 
 
 ## The match starts, or goes on, when both seats are taken.
 func _fill(seat: int, pilot: Pilot) -> void:
 	_pilots[seat] = pilot
+	if _is_playing:
+		_duel.pilot_joined(seat)
 	if null not in _pilots:
 		get_tree().paused = false
 		if not _is_playing:
@@ -109,6 +119,11 @@ func _fill(seat: int, pilot: Pilot) -> void:
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	if connected:
 		return
+	if device == _last_seat_device:
+		_last_seat_device = Pilot.NO_DEVICE
+	for twin: int in _ignored_twins.keys():
+		if twin == device or _ignored_twins[twin] == device:
+			_ignored_twins.erase(twin)
 	for i in _pilots.size():
 		if _pilots[i] != null and _pilots[i].device == device:
 			_pilots[i] = null
@@ -117,16 +132,17 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 
 func _show_lobby() -> void:
-	get_tree().paused = false
 	_is_playing = false
 	_pilots = [null, null]  # A new array, because the old round reads its own until the frame ends.
 	_score.assign([0, 0])
 	_replace_duel()
+	get_tree().paused = false
 	_refresh()
 
 
 func _replace_duel() -> void:
 	if _duel != null:
+		_duel.set_physics_process(false)
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
 	add_child(_duel)

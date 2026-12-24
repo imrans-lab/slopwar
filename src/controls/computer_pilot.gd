@@ -139,6 +139,7 @@ func _pause() -> void:
 
 ## Flies one trial missile, starting with small changes from the last heading that worked.
 func _search_lead(me: Ship, enemy: Ship) -> void:
+	# Truncate to repeat each offset's magnitude on both sides of the last heading.
 	@warning_ignore("integer_division")
 	var turn := (_try + 1) / 2 * (1 if _try % 2 == 0 else -1)
 	var heading := _lead + turn * AIM_STEP

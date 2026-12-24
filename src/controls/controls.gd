@@ -64,7 +64,14 @@ func label(column: Column, action: Action) -> String:
 	var value := code(column, action)
 	if column == Column.GAMEPAD:
 		return BUTTON_NAMES.get(value, "Button %d" % value)
-	return OS.get_keycode_string(value as Key).replace("Kp ", "Numpad ")
+	var key := value as Key
+	var name := OS.get_keycode_string(key)
+	# Keep keypad positions named even when the layout translates one to a navigation key.
+	if DisplayServer.get_name() != "headless" and not name.begins_with("Kp "):
+		var mapped := DisplayServer.keyboard_get_keycode_from_physical(key)
+		if mapped != KEY_NONE:
+			name = OS.get_keycode_string(mapped)
+	return name.replace("Kp ", "Numpad ")
 
 
 ## The gamepad control this event moves firmly, or NOTHING.
@@ -94,6 +101,7 @@ func strength(device: int, column: Column, action: Action) -> float:
 		return float(Input.is_physical_key_pressed(value as Key))
 	if value < AXIS:
 		return float(Input.is_joy_button_pressed(device, value as JoyButton))
+	# Both direction codes divide to the same axis, discarding the direction bit.
 	@warning_ignore("integer_division")
 	var amount := Input.get_joy_axis(device, (value - AXIS) / 2 as JoyAxis) * (1.0 if value % 2 == 1 else -1.0)
 	return clampf(inverse_lerp(STICK_DEAD_ZONE, 1.0, amount), 0.0, 1.0)
@@ -114,13 +122,43 @@ func _save() -> void:
 		push_warning("Could not save the controls: %s" % error_string(problem))
 
 
-## Missing or damaged entries keep their defaults.
+## Missing entries use defaults. An invalid group goes back to defaults as a whole.
 func load_saved() -> void:
 	var file := ConfigFile.new()
 	if file.load(FILE) != OK:
 		return  # Nothing saved yet.
-	for column: String in Column:
-		for action: String in Action:
-			var value: Variant = file.get_value(column, action, NOTHING)
-			if value is int and value != NOTHING:
-				_codes[Column[column]][Action[action]] = value
+	_codes = _defaults()
+	_load_group(file, [Column.GAMEPAD], "gamepad")
+	_load_group(file, [Column.LEFT_KEYS, Column.RIGHT_KEYS], "keyboard")
+
+
+func _load_group(file: ConfigFile, columns: Array[Column], group: String) -> void:
+	var loaded: Array[PackedInt32Array] = []
+	var used: Dictionary[int, bool] = {}
+	for column in columns:
+		var codes := _codes[column].duplicate()
+		var section := str(Column.find_key(column))
+		for slot: int in Action.values():
+			var action := str(Action.find_key(slot))
+			var value: Variant = file.get_value(section, action, codes[slot])
+			var saved_code := NOTHING
+			if value is int:
+				saved_code = value
+			if not _valid_code(column, saved_code) or used.has(saved_code):
+				push_warning("Invalid saved %s controls. Using defaults for this group." % group)
+				return
+			codes[slot] = saved_code
+			used[saved_code] = true
+		loaded.append(codes)
+	for i in columns.size():
+		_codes[columns[i]] = loaded[i]
+
+
+func _valid_code(column: Column, value: int) -> bool:
+	if column == Column.GAMEPAD:
+		if value >= AXIS:
+			return value < AXIS + JOY_AXIS_MAX * 2
+		return value >= 0 and value < JOY_BUTTON_MAX and value not in FIXED_BUTTONS
+	if value <= KEY_NONE or value >= KEY_UNKNOWN or value in FIXED_KEYS:
+		return false
+	return OS.find_keycode_from_string(OS.get_keycode_string(value as Key)) == value

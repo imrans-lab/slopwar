@@ -49,6 +49,10 @@ func begin(pilots: Array[Pilot]) -> void:
 	($HUD as CanvasLayer).visible = true
 
 
+func pilot_joined(seat: int) -> void:
+	_ships[seat].pilot_joined()
+
+
 func _physics_process(delta: float) -> void:
 	_time += delta
 	_hole.set_shader_parameter("time", _time)
@@ -64,8 +68,14 @@ func _physics_process(delta: float) -> void:
 			continue
 		ship.fly(_pilots[i].read(ship, _ships[1 - i], _missiles), delta)
 	_bump()
-	for i in _ships.size():
-		_ships[i].strike_with_beam(_ships[1 - i])
+	var a := _ships[0]
+	var b := _ships[1]
+	var a_hits := a.beam_hits(b)
+	var b_hits := b.beam_hits(a)
+	if a_hits:
+		a.land_beam(b)
+	if b_hits:
+		b.land_beam(a)
 	_update_missiles(delta)
 	for ship in _ships:
 		if ship.is_dead and not ship.is_falling and ship.visible:

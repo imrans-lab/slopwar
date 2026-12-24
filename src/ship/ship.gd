@@ -23,6 +23,7 @@ const SHOT_COST := 1.0
 const JUMP_COST := 8.0
 const MISSILE_RELOAD := 0.4
 const BEAM_RELOAD := 1.0
+const JOIN_WEAPON_DELAY := 0.5
 const BEAM_DAMAGE := 2.0
 const BEAM_TIME := 0.5  ## Distant time, because light is not slowed.
 const BEAM_RANGE := 45.0
@@ -48,7 +49,7 @@ var jump := HyperspaceJump.new()
 var _flames: Node3D
 var _thrusting := false
 var _jump_held := false
-var _missile_at := 0.5  ## So the button press that joins the game does not also fire.
+var _missile_at := 0.0
 var _beam_at := 0.0
 var _alarm_at := 0.0
 var _alarms_left := 0  ## A few alarms per scare, so nobody learns to ignore them.
@@ -78,7 +79,15 @@ func launch(space: Field, at: Vector2, velocity: Vector2) -> void:
 	field = space
 	body = GravityWell.Body.new(at, velocity)
 	facing = velocity.angle()
+	pilot_joined()
 	visible = true
+
+
+## Joining can leave the jump or fire button held. Wait for a new jump press and give fire time to clear.
+func pilot_joined() -> void:
+	_jump_held = true
+	_missile_at = maxf(_missile_at, body.clock + JOIN_WEAPON_DELAY)
+	_beam_at = maxf(_beam_at, body.clock + JOIN_WEAPON_DELAY)
 
 
 func nose() -> Vector2:
@@ -191,6 +200,8 @@ func fall() -> void:
 ## How far the beam reaches from the nose: to the target's shield, the hole, or off the screen.
 func _beam_reach(target: Ship) -> float:
 	var start := body.position + nose() * NOSE
+	if field.is_captured(start):
+		return 0.0
 	var far := start + nose() * BEAM_RANGE
 	var part := 1.0
 	var hole := Geometry2D.segment_intersects_circle(start, far, Vector2.ZERO, Field.HORIZON)
@@ -209,14 +220,21 @@ func _beam_hit(start: Vector2, far: Vector2, target: Ship) -> float:
 	return Geometry2D.segment_intersects_circle(start, far, target.body.position, Duel.SHIELD_RADIUS)
 
 
-## A beam does its damage once, the first time it touches.
-func strike_with_beam(target: Ship) -> void:
+## Find both ships' hits before dealing damage, so a hit cannot cancel the other ship's hit.
+func beam_hits(target: Ship) -> bool:
 	if is_dead or _beam_left <= 0.0 or _beam_landed or not target.is_here():
-		return
+		return false
+	var reach := _beam_reach(target)
+	if reach <= 0.0:
+		return false
 	var start := body.position + nose() * NOSE
-	if _beam_hit(start, start + nose() * _beam_reach(target) * 1.001, target) >= 0.0:
-		_beam_landed = true
-		target.damage(BEAM_DAMAGE)
+	return _beam_hit(start, start + nose() * reach * 1.001, target) >= 0.0
+
+
+## A beam does its damage once, the first time it touches.
+func land_beam(target: Ship) -> void:
+	_beam_landed = true
+	target.damage(BEAM_DAMAGE)
 
 
 func show_now(target: Ship, delta: float) -> void:
@@ -241,6 +259,9 @@ func show_now(target: Ship, delta: float) -> void:
 	(_bubble.material_override as ShaderMaterial).set_shader_parameter("strength", 1.6 * _bubble_left / BUBBLE_TIME)
 	if _beam.visible:  # Fixed to the nose, so it swings and drifts with the ship.
 		var reach := _beam_reach(target)
+		if reach <= 0.0:
+			_beam.visible = false
+			return
 		_beam.position = at + ahead * (NOSE + reach / 2.0)
 		_beam.basis = Basis.looking_at(ahead) * Basis.from_scale(Vector3(1.0, 1.0, maxf(reach, 0.01)))
 
