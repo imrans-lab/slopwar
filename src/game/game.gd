@@ -8,6 +8,7 @@ const NEXT_ROUND_DELAY := 2.5
 const TWIN_WINDOW_MS := 80
 
 var _pilots: Array[Pilot] = [null, null]
+var _controls := Controls.new()
 var _score: Array[int] = [0, 0]
 var _duel: Duel
 var _is_playing := false
@@ -16,18 +17,25 @@ var _last_seat_was_steam := false
 
 @onready var _title: Label = $HUD/Title
 @onready var _message: Label = $HUD/Message
-@onready var _help: Control = $HUD/Help
+@onready var _help: ControlsPanel = $HUD/Help
 @onready var _score_label: Label = $HUD/Score
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	_controls.load_saved()
+	_help.setup(_controls)
 	_show_lobby()
 
 
 func _input(event: InputEvent) -> void:
-	var device := Pilot.joining_device(event)
+	if _help.is_editing:
+		_help.handle(event)
+		if not _help.is_editing:
+			_refresh()
+		return
+	var device := Pilot.joining_device(event, _controls)
 	if device != Pilot.NO_DEVICE and null in _pilots:
 		_seat(device)
 	elif _is_press(event, [KEY_F3], []):
@@ -36,6 +44,8 @@ func _input(event: InputEvent) -> void:
 		_seat_computer(1)
 	elif _is_press(event, [], [JOY_BUTTON_Y]):
 		_seat_computer(_pilots.find(null))
+	elif _help.visible and _is_press(event, [KEY_TAB], [JOY_BUTTON_LEFT_SHOULDER]):
+		_help.open(event is InputEventJoypadButton)
 	elif _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
 	elif _is_press(event, [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START]):
@@ -82,7 +92,7 @@ func _seat(device: int) -> void:
 	if device >= 0:
 		_last_seat_ms = now
 		_last_seat_was_steam = is_steam
-	_fill(_pilots.find(null), Pilot.new(device))
+	_fill(_pilots.find(null), Pilot.new(device, _controls))
 
 
 ## The match starts, or goes on, when both seats are taken.
@@ -149,8 +159,11 @@ func _refresh() -> void:
 	_message.text = ""
 	if null in _pilots:
 		var lines: Array[String] = []
+		var invitation := "press A  (keyboard: %s or %s)" % [
+			_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
+			_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
 		for i in _pilots.size():
-			lines.append("%s:  %s" % [NAMES[i], "press A  (keyboard: E or numpad 9)" if _pilots[i] == null else "ready"])
+			lines.append("%s:  %s" % [NAMES[i], invitation if _pilots[i] == null else "ready"])
 		_message.text = "\n".join(lines)
 	elif paused:
 		_message.text = "Paused\nStart or Esc: continue     Back or Backspace: end the match"

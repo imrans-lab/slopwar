@@ -10,17 +10,20 @@ It is a new game. It uses no code, art or sound from any earlier Spacewar.
 Two players, one screen. Either ship, or both, can be played by the computer. Press **A** on a gamepad (or **E** or **numpad 9**) to join. The match
 starts when both ships have a player.
 
-| | Gamepad | Keyboard, left | Numpad |
+| | Gamepad | Keyboard, left | Keyboard, right |
 |---|---|---|---|
-| Turn | Left stick or D-pad | A D | 4 6 |
-| Thrust | Right trigger | S | 5 |
-| Missile | A | E | 9 |
-| Beam | X | Q | 7 |
-| Hyperspace | B | X | 2 |
-| Energy to shield | Left bumper | C | 3 |
-| Shield to energy | Right bumper | Z | 1 |
+| Turn | Left stick or D-pad | A D | Numpad 4 6 |
+| Thrust | A | S | Numpad 5 |
+| Missile | Left trigger | E | Numpad 9 |
+| Beam | Right trigger | Q | Numpad 7 |
+| Hyperspace | B | X | Numpad 2 |
+| Energy to shield | Left bumper | C | Numpad 3 |
+| Shield to energy | Right bumper | Z | Numpad 1 |
 | Computer player | Y | F3: ship A | F4: ship B |
 | Pause | Start | Esc | |
+
+To change the ship controls, press **left bumper** or **Tab** in the lobby or while paused. Your
+choices are saved. All gamepads share one layout.
 
 - A hit with no shield left destroys you. So does touching the black hole.
 - Missiles cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.

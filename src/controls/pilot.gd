@@ -1,76 +1,65 @@
 class_name Pilot
 extends RefCounted
-## One player's controls: a gamepad, or one half of the keyboard.
-## The keys are those of the 1985 Spacewar.
+## One player's hands on the controls: a gamepad, or one half of the keyboard.
 
 const LEFT_KEYS := -1
 const RIGHT_KEYS := -2
 const NO_DEVICE := -3
 const COMPUTER := -4
-const STICK_DEAD_ZONE := 0.25
-const TRIGGER_PRESSED := 0.3
-## Order: turn left, turn right, thrust, missile, beam, hyperspace, energy to shield, shield to energy.
-const LEFT_LAYOUT: Array[Key] = [KEY_A, KEY_D, KEY_S, KEY_E, KEY_Q, KEY_X, KEY_C, KEY_Z]
-const RIGHT_LAYOUT: Array[Key] = [KEY_KP_4, KEY_KP_6, KEY_KP_5, KEY_KP_9, KEY_KP_7, KEY_KP_2, KEY_KP_3, KEY_KP_1]
+const PRESSED := 0.2
 
 var device: int  ## A gamepad number, LEFT_KEYS, RIGHT_KEYS or COMPUTER.
+var _controls: Controls
+var _column := Controls.Column.GAMEPAD
 
 
-func _init(source: int) -> void:
+func _init(source: int, controls: Controls) -> void:
 	device = source
+	_controls = controls
+	if device == LEFT_KEYS:
+		_column = Controls.Column.LEFT_KEYS
+	elif device == RIGHT_KEYS:
+		_column = Controls.Column.RIGHT_KEYS
 
 
-## Returns the device whose fire-missile control this event presses, or NO_DEVICE.
-static func joining_device(event: InputEvent) -> int:
+## The device that asks to join with this event, or NO_DEVICE. Gamepads always join with A,
+## and each side of the keyboard with its missile key.
+static func joining_device(event: InputEvent, controls: Controls) -> int:
 	if not event.is_pressed() or event.is_echo():
 		return NO_DEVICE
 	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_A:
 		return event.device
 	if event is InputEventKey:
-		var key := (event as InputEventKey).physical_keycode
-		if key == LEFT_LAYOUT[3]:
+		var key := (event as InputEventKey).physical_keycode as int
+		if key == controls.code(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE):
 			return LEFT_KEYS
-		if key == RIGHT_LAYOUT[3]:
+		if key == controls.code(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE):
 			return RIGHT_KEYS
 	return NO_DEVICE
 
 
 ## People see the screen for themselves. Only the computer uses these arguments.
 func read(_me: Ship, _enemy: Ship, _missiles: Array[Missile]) -> Orders:
-	if device >= 0:
-		return _read_pad()
-	return _read_keys(LEFT_LAYOUT if device == LEFT_KEYS else RIGHT_LAYOUT)
-
-
-func _read_keys(keys: Array[Key]) -> Orders:
 	var orders := Orders.new()
-	orders.turn = _pair(keys[1], keys[0])
-	orders.thrust = Input.is_physical_key_pressed(keys[2])
-	orders.missile = Input.is_physical_key_pressed(keys[3])
-	orders.beam = Input.is_physical_key_pressed(keys[4])
-	orders.hyperspace = Input.is_physical_key_pressed(keys[5])
-	orders.transfer = _pair(keys[6], keys[7])
+	orders.turn = _strength(Controls.Action.TURN_RIGHT) - _strength(Controls.Action.TURN_LEFT)
+	if _column == Controls.Column.GAMEPAD:  # The D-pad steers as well, unless it was given another job.
+		orders.turn += float(_steers(JOY_BUTTON_DPAD_RIGHT)) - float(_steers(JOY_BUTTON_DPAD_LEFT))
+	orders.turn = clampf(orders.turn, -1.0, 1.0)
+	orders.thrust = _held(Controls.Action.THRUST)
+	orders.missile = _held(Controls.Action.MISSILE)
+	orders.beam = _held(Controls.Action.BEAM)
+	orders.hyperspace = _held(Controls.Action.HYPERSPACE)
+	orders.transfer = int(_held(Controls.Action.TO_SHIELD)) - int(_held(Controls.Action.TO_ENERGY))
 	return orders
 
 
-func _pair(plus: Key, minus: Key) -> int:
-	return int(Input.is_physical_key_pressed(plus)) - int(Input.is_physical_key_pressed(minus))
+func _strength(action: Controls.Action) -> float:
+	return _controls.strength(device, _column, action)
 
 
-func _read_pad() -> Orders:
-	var orders := Orders.new()
-	var stick := Input.get_joy_axis(device, JOY_AXIS_LEFT_X)
-	if absf(stick) > STICK_DEAD_ZONE:
-		orders.turn = signf(stick) * inverse_lerp(STICK_DEAD_ZONE, 1.0, absf(stick))
-	else:
-		orders.turn = int(_held(JOY_BUTTON_DPAD_RIGHT)) - int(_held(JOY_BUTTON_DPAD_LEFT))
-	orders.thrust = Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > TRIGGER_PRESSED
-	orders.missile = _held(JOY_BUTTON_A)
-	orders.beam = _held(JOY_BUTTON_X)
-	orders.hyperspace = _held(JOY_BUTTON_B)
-	orders.transfer = int(_held(JOY_BUTTON_LEFT_SHOULDER)) - int(_held(JOY_BUTTON_RIGHT_SHOULDER))
-	return orders
+func _held(action: Controls.Action) -> bool:
+	return _strength(action) > PRESSED
 
 
-func _held(button: JoyButton) -> bool:
-	return Input.is_joy_button_pressed(device, button)
+func _steers(button: JoyButton) -> bool:
+	return _controls.is_free(button) and Input.is_joy_button_pressed(device, button)

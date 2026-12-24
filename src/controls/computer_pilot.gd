@@ -34,7 +34,7 @@ var _has_lead := false
 
 
 func _init() -> void:
-	super(COMPUTER)
+	super(COMPUTER, null)
 	_dice.randomize()
 
 
