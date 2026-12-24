@@ -4,37 +4,21 @@ extends Node3D
 
 const REACH := 1.75  ## Window travel ahead of and behind the ship's middle.
 const TILT := deg_to_rad(48.0)  ## Leans the window toward the camera overhead.
-const SIZE := 4.4
 const SNAP := 0.16
 const RIPPLE := 0.9
+const Phase := ShipState.JumpState.Phase
 
 var _hull: Array[ShaderMaterial] = []
-var _window := MeshInstance3D.new()
-var _glass := ShaderMaterial.new()
-var _ring := MeshInstance3D.new()
-var _wave := ShaderMaterial.new()
-var _light := OmniLight3D.new()
+
+@onready var _window: MeshInstance3D = $Window
+@onready var _ring: MeshInstance3D = $Ring
+@onready var _light: OmniLight3D = $Light
+@onready var _glass: ShaderMaterial = _window.get_active_material(0) as ShaderMaterial
+@onready var _wave: ShaderMaterial = _ring.get_active_material(0) as ShaderMaterial
 
 
 func setup(model: Node3D) -> void:
 	_hull = HullSkin.dress(model)
-	_glass.shader = preload("res://src/effects/window.gdshader")
-	_wave.shader = preload("res://src/effects/ripple.gdshader")
-	_window.mesh = _quad(SIZE, _glass)
-	_ring.mesh = _quad(9.0, _wave)
-	_ring.rotation.x = -PI / 2.0
-	_light.light_color = Color(0.7, 0.4, 1.0)
-	_light.omni_range = 9.0
-	for node: Node3D in [_window, _ring, _light]:
-		node.visible = false
-		add_child(node)
-
-
-func _quad(size: float, paint: ShaderMaterial) -> QuadMesh:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	quad.material = paint
-	return quad
 
 
 ## Reddens and fades the hull near the event horizon.
@@ -44,11 +28,11 @@ func redshift(shift: float, fade: float) -> void:
 
 ## Draws the current moment for a ship at `at` whose nose points along `ahead`.
 func show_at(model: Node3D, at: Vector3, ahead: Vector3, jump: ShipState.JumpState) -> void:
-	var arriving := jump.phase == ShipState.JumpState.Phase.EXIT_OPEN or jump.phase == ShipState.JumpState.Phase.EMERGE
-	var sweeping := jump.phase == ShipState.JumpState.Phase.ENTER or jump.phase == ShipState.JumpState.Phase.EMERGE
+	var arriving := jump.phase == Phase.EXIT_OPEN or jump.phase == Phase.EMERGE
+	var sweeping := jump.phase == Phase.ENTER or jump.phase == Phase.EMERGE
 	var part := jump.age / maxf(ShipState.JumpState.LASTS[jump.phase], 0.001)
 	var slide := smoothstep(0.0, 1.0, part) if sweeping else 0.0
-	model.visible = jump.phase != ShipState.JumpState.Phase.AWAY and jump.phase != ShipState.JumpState.Phase.EXIT_OPEN
+	model.visible = jump.phase != Phase.AWAY and jump.phase != Phase.EXIT_OPEN
 
 	# Lean the top away from the visible half of the ship, so the window never covers it.
 	var lean := -ahead if arriving else ahead
@@ -59,7 +43,7 @@ func show_at(model: Node3D, at: Vector3, ahead: Vector3, jump: ShipState.JumpSta
 		skin.set_shader_parameter("cut_normal", (-normal if arriving else normal) if sweeping else Vector3.ZERO)
 
 	var size := 0.0
-	if jump.phase == ShipState.JumpState.Phase.OPEN or jump.phase == ShipState.JumpState.Phase.EXIT_OPEN:
+	if jump.phase == Phase.OPEN or jump.phase == Phase.EXIT_OPEN:
 		size = ease(part, 0.35)
 	elif sweeping:
 		size = 1.0

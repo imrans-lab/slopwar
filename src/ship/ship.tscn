@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://src/ship/ship.gd" id="1"]
 [ext_resource type="Shader" path="res://src/effects/shield.gdshader" id="2"]
+[ext_resource type="PackedScene" path="res://src/effects/hyperspace_jump.tscn" id="3"]
 
 [sub_resource type="StandardMaterial3D" id="beam_paint"]
 transparency = 1
@@ -54,3 +55,5 @@ visible = false
 material_override = SubResource("bubble_paint")
 cast_shadow = 0
 mesh = SubResource("bubble")
+
+[node name="HyperspaceJump" parent="." instance=ExtResource("3")]

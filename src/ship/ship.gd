@@ -11,7 +11,6 @@ const SCALE := 0.2
 @export var glow_colour := Color.WHITE
 
 var state: ShipState
-var _jump := HyperspaceJump.new()
 var _flames: Node3D
 var _fallen := 0.0
 
@@ -19,6 +18,7 @@ var _fallen := 0.0
 @onready var _strobe: OmniLight3D = $Hull/Strobe
 @onready var _beam: MeshInstance3D = $Beam
 @onready var _bubble: MeshInstance3D = $Bubble
+@onready var _jump: HyperspaceJump = $HyperspaceJump
 
 
 func _ready() -> void:
@@ -27,7 +27,6 @@ func _ready() -> void:
 	_hull.add_child(look)
 	_flames = look.find_child("drive", true, false)
 	_strobe.light_color = strobe_colour
-	add_child(_jump)
 	_jump.setup(look)
 	visible = false
 
