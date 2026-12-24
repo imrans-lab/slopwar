@@ -21,6 +21,7 @@ starts when both ships have a player.
 | Shield to energy | Right bumper | Z | Numpad 1 |
 | Computer player | Y | F3: ship A | F4: ship B |
 | Pause | Start | Esc | |
+| Mark an odd moment in the log | Press the right stick | F12 | |
 
 To change the ship controls, press **left bumper** or **Tab** in the lobby or while paused. Your
 choices are saved. All gamepads share one layout.
@@ -37,6 +38,20 @@ choices are saved. All gamepads share one layout.
 
 Keep Steam running. Steam presents the controller as a gamepad, and Slopwar switches on Godot's
 support for that by itself, so the game does not have to be started from Steam.
+
+### Game log
+
+Each session writes a log of the match, for finding bugs. It stays on your computer and is never sent.
+When something odd happens, mark the moment with **F12** or the right stick, and add the newest file
+to your bug report. The logs are in `logs/sessions` in the game's data folder:
+
+| System | Data folder |
+|---|---|
+| Linux | `~/.local/share/godot/app_userdata/Slopwar` |
+| Windows | `%APPDATA%\Godot\app_userdata\Slopwar` |
+| macOS | `~/Library/Application Support/Godot/app_userdata/Slopwar` |
+
+The newest 20 sessions are kept, up to about 100 MB. Each line is one event in JSON.
 
 ## Build
 
