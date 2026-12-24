@@ -1,0 +1,9 @@
+.godot/
+build/
+__pycache__/
+# Made by tools/build.py
+/assets/generated/
+/src/steam_input/bin/
+# Docket's own working files
+*.dct.log
+*.dct.*cache*

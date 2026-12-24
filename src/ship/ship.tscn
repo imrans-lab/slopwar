@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/ship/ship.gd" id="1"]
+[ext_resource type="Shader" path="res://src/effects/shield.gdshader" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="beam_paint"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_color = Color(1.2, 2.4, 5, 1)
+
+[sub_resource type="BoxMesh" id="beam"]
+material = SubResource("beam_paint")
+size = Vector3(0.09, 0.09, 1)
+
+[sub_resource type="ShaderMaterial" id="bubble_paint"]
+resource_local_to_scene = true
+shader = ExtResource("2")
+
+[sub_resource type="SphereMesh" id="bubble"]
+radius = 1.6
+height = 3.2
+
+[sub_resource type="StandardMaterial3D" id="lamp_paint"]
+shading_mode = 0
+albedo_color = Color(3, 2.8, 2.6, 1)
+
+[sub_resource type="SphereMesh" id="lamp"]
+material = SubResource("lamp_paint")
+radius = 0.13
+height = 0.26
+
+[node name="Ship" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Hull" type="Node3D" parent="."]
+
+[node name="Strobe" type="OmniLight3D" parent="Hull"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+light_energy = 6.0
+omni_range = 9.0
+
+[node name="Lamp" type="MeshInstance3D" parent="Hull/Strobe"]
+cast_shadow = 0
+mesh = SubResource("lamp")
+
+[node name="Beam" type="MeshInstance3D" parent="."]
+visible = false
+cast_shadow = 0
+mesh = SubResource("beam")
+
+[node name="Bubble" type="MeshInstance3D" parent="."]
+visible = false
+material_override = SubResource("bubble_paint")
+cast_shadow = 0
+mesh = SubResource("bubble")

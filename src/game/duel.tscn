@@ -1,0 +1,92 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/game/duel.gd" id="1"]
+[ext_resource type="Shader" path="res://src/space/black_hole.gdshader" id="2"]
+[ext_resource type="PackedScene" path="res://src/ship/ship.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://assets/generated/ship_a.glb" id="4"]
+[ext_resource type="PackedScene" path="res://assets/generated/ship_b.glb" id="5"]
+[ext_resource type="Script" path="res://src/hud/energy_panel.gd" id="6"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0, 0, 0, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.65, 0.95, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 3
+tonemap_white = 6.0
+glow_enabled = true
+glow_intensity = 0.5
+glow_bloom = 0.02
+glow_hdr_threshold = 1.1
+
+[sub_resource type="QuadMesh" id="quad"]
+size = Vector2(2, 2)
+
+[sub_resource type="ShaderMaterial" id="hole"]
+render_priority = -10
+shader = ExtResource("2")
+shader_parameter/disk_light = 0.42
+
+[node name="Duel" type="Node3D"]
+process_mode = 1
+script = ExtResource("1")
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 38.8, 0)
+current = true
+fov = 30.0
+near = 0.2
+far = 300.0
+
+[node name="BlackHole" type="MeshInstance3D" parent="."]
+material_override = SubResource("hole")
+extra_cull_margin = 16384.0
+mesh = SubResource("quad")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8, -0.35, 0.49, 0, 0.81, 0.58, -0.6, -0.47, 0.65, 0, 0, 0)
+light_energy = 1.1
+
+[node name="DiskLight" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.6, 0.3, 1)
+light_energy = 5.0
+omni_range = 25.0
+
+[node name="ShipA" parent="." instance=ExtResource("3")]
+model = ExtResource("4")
+letter = "a"
+strobe_colour = Color(0.6, 0.85, 1, 1)
+debris_colour = Color(0.75, 0.75, 0.85, 1)
+glow_colour = Color(0.35, 0.6, 1, 1)
+
+[node name="ShipB" parent="." instance=ExtResource("3")]
+model = ExtResource("5")
+letter = "b"
+strobe_colour = Color(1, 0.8, 0.6, 1)
+debris_colour = Color(0.35, 0.37, 0.38, 1)
+glow_colour = Color(1, 0.45, 0.12, 1)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+visible = false
+
+[node name="PanelA" type="Control" parent="HUD"]
+offset_left = 48.0
+offset_top = 950.0
+offset_right = 388.0
+offset_bottom = 1050.0
+script = ExtResource("6")
+title = "Ship A"
+tint = Color(0.6, 0.8, 1, 1)
+
+[node name="PanelB" type="Control" parent="HUD"]
+offset_left = 1500.0
+offset_top = 950.0
+offset_right = 1840.0
+offset_bottom = 1050.0
+script = ExtResource("6")
+title = "Ship B"
+tint = Color(1, 0.68, 0.4, 1)

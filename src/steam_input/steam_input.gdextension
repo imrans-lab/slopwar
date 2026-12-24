@@ -1,0 +1,10 @@
+[configuration]
+
+entry_symbol = "steam_input_init"
+compatibility_minimum = "4.6"
+
+[libraries]
+
+linux.x86_64 = "res://src/steam_input/bin/libsteam_input.so"
+windows.x86_64 = "res://src/steam_input/bin/steam_input.dll"
+macos = "res://src/steam_input/bin/libsteam_input.dylib"

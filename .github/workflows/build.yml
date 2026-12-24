@@ -1,0 +1,95 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  assets:
+    name: Ship models and sounds
+    runs-on: ubuntu-24.04
+    env:
+      BLENDER_ARCHIVE: blender-5.2.6-linux-x64.tar.xz
+      BLENDER_SUM: cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Keep Blender between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/blender-ci
+          key: ${{ env.BLENDER_ARCHIVE }}
+      - name: Install Blender
+        run: |
+          mkdir -p ~/blender-ci ~/blender
+          cd ~/blender-ci
+          [[ -e "$BLENDER_ARCHIVE" ]] || curl --fail --silent --show-error --location --retry 3 --remote-name \
+            "https://download.blender.org/release/Blender5.2/$BLENDER_ARCHIVE"
+          echo "$BLENDER_SUM  $BLENDER_ARCHIVE" | sha256sum -c -
+          tar -xf "$BLENDER_ARCHIVE" -C ~/blender --strip-components=1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
+      - name: Build models and sounds
+        run: |
+          pip install --quiet -r tools/requirements.txt
+          BLENDER=~/blender/blender python tools/build.py models sounds
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-assets
+          path: assets/generated
+          if-no-files-found: error
+          retention-days: 1
+
+  game:
+    name: ${{ matrix.name }}
+    needs: assets
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04, result: build/slopwar-linux.tar.gz }
+          - { name: Windows, runner: windows-latest, result: build/windows }
+          - { name: macOS, runner: macos-15, result: build/macos/slopwar.zip }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated-assets
+          path: assets/generated
+      - name: Keep Godot between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-ci
+          key: godot-${{ runner.os }}-${{ hashFiles('.github/scripts/install_godot.sh') }}
+      - name: Install Godot
+        run: .github/scripts/install_godot.sh
+      - name: Build Steam controller support
+        run: python tools/build.py native
+      - name: Check scripts for errors and warnings
+        if: matrix.name == 'Linux'
+        run: python tools/check_scripts.py
+      - name: Export and start the game
+        run: .github/scripts/export_game.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slopwar-${{ matrix.name }}
+          path: ${{ matrix.result }}
+          if-no-files-found: error

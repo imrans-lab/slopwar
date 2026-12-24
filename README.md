@@ -1,2 +1,73 @@
-# slopwar
-Vibe coded homage to spacewar
+# Slopwar
+
+A vibe-coded homage to Spacewar: two ships, one keyboard or two gamepads, and a black hole that
+bends light, slows time and does not give anything back.
+
+It is a new game. It uses no code, art or sound from any earlier Spacewar.
+
+## Play
+
+Two players, one screen. Press **A** on a gamepad (or **E** or **numpad 9**) to join. The match
+starts when both ships have a player.
+
+| | Gamepad | Keyboard, left | Numpad |
+|---|---|---|---|
+| Turn | Left stick or D-pad | A D | 4 6 |
+| Thrust | Right trigger | S | 5 |
+| Missile | A | E | 9 |
+| Beam | X | Q | 7 |
+| Hyperspace | B | X | 2 |
+| Energy to shield | Left bumper | C | 3 |
+| Shield to energy | Right bumper | Z | 1 |
+| Pause | Start | Esc | |
+
+- A hit with no shield left destroys you. So does touching the black hole.
+- Missiles cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.
+- Beams cost 1 energy and do 2 damage. Gravity does not touch them.
+- Hyperspace costs 8 energy and drops you somewhere else.
+- Thrust burns energy, and energy comes back slowly.
+- Time runs slower near the hole: ships, missiles, engines, reloading and recharging. Light does not care.
+- The alarm means a shield is below 16.
+
+### Steam Controller
+
+Keep Steam running. Steam presents the controller as a gamepad, and Slopwar switches on Godot's
+support for that by itself, so the game does not have to be started from Steam.
+
+## Build
+
+Ship models, sound effects and the Steam helper library are built from source and are not in git.
+You need [Godot 4.6.2](https://godotengine.org/download/archive/4.6.2-stable/), Blender 5.2, Python 3.12
+and a C compiler.
+
+```sh
+python3 -m pip install -r tools/requirements.txt
+python3 tools/build.py
+godot --headless --path . --import
+godot --path .
+```
+
+Before committing, run `python3 tools/check_scripts.py`. It fails on any script error or warning, and
+the pipeline runs it too.
+
+GitHub Actions builds the game for Linux, Windows and macOS on every push to `main` and every pull
+request. The macOS build is not notarized, so macOS asks you to allow it in Privacy & Security first.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `src/game` | The match, one round, and audio mixing |
+| `src/ship` | Ships and missiles |
+| `src/space` | The play field, gravity, slowed time and the black hole |
+| `src/effects` | Hyperspace, explosions, red-shift and shields |
+| `src/controls` | Gamepads and keyboard |
+| `src/hud` | Shield and energy bars |
+| `src/steam_input` | The Steam controller helper (C) |
+| `assets` | Music, and the scripts that make the models and sounds |
+| `tools` | The build script and the script check |
+| `docs` | The project's Docket file, which tracks its work |
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
