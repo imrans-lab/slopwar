@@ -6,6 +6,8 @@ const FOLDER := "user://logs/sessions"
 const KEEP := 20
 const MAX_BYTES := 100_000_000
 const ERROR_LIMIT := 200
+const STALL_USEC := 80_000
+const STALL_INTERVAL_USEC := 1_000_000
 const ORDER_FIELDS: Array[String] = ["tick", "turn", "thrust", "missile", "beam", "hyperspace", "transfer"]
 
 var _file: FileAccess
@@ -17,6 +19,8 @@ var _round := 0
 var _tick := 0
 var _in_round := false
 var _longest_frame_usec := 0
+var _last_stall_at := -STALL_INTERVAL_USEC
+var _last_flush_usec := 0
 var _orders: Dictionary[String, Array] = {}
 var _last_orders: Dictionary[String, Array] = {}
 var _names := PackedStringArray()
@@ -106,8 +110,17 @@ func flush_orders() -> void:
 	_orders.clear()
 
 
-func note_frame(elapsed_usec: int) -> void:
+func note_frame(elapsed_usec: int, frame_at: int) -> void:
 	_longest_frame_usec = maxi(_longest_frame_usec, elapsed_usec)
+	if elapsed_usec <= STALL_USEC or frame_at - _last_stall_at < STALL_INTERVAL_USEC:
+		return
+	_last_stall_at = frame_at
+	var physics_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	var process_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	_mutex.lock()
+	_write("frame.stall", {"frame_ms": elapsed_usec / 1000.0, "physics_ms": physics_ms,
+		"process_ms": process_ms, "last_flush_ms": _last_flush_usec / 1000.0}, "WARN")
+	_mutex.unlock()
 
 
 func checkpoint(states: Array[Array], ships: Array[Dictionary]) -> void:
@@ -154,7 +167,9 @@ func _write(kind: String, details: Dictionary, severity: String) -> void:
 		row.merge({"round": _round, "tick": _tick})
 	row.merge(details)
 	var written := _file.store_line(JSON.stringify(row, "", false, true))
+	var flush_started := Time.get_ticks_usec()
 	_file.flush()
+	_last_flush_usec = Time.get_ticks_usec() - flush_started
 	if not written or _file.get_error() != OK:
 		_file = null
 		_warn_unavailable.call_deferred()  # The warning must be outside the writer and its mutex.
