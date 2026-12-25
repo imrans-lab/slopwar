@@ -3,7 +3,7 @@ extends RefCounted
 ## Which button, stick, trigger or key does what. Players can change it, and it is saved.
 ## The keyboard defaults are the keys of the 1985 Spacewar.
 
-signal changed(bindings: Array[PackedInt32Array])
+signal changed(bindings: Array[PackedInt32Array], previous: Array[PackedInt32Array])
 
 enum Action { TURN_LEFT, TURN_RIGHT, THRUST, MISSILE, BEAM, HYPERSPACE, TO_SHIELD, TO_ENERGY }
 enum Column { GAMEPAD, LEFT_KEYS, RIGHT_KEYS }
@@ -54,6 +54,7 @@ func code(column: Column, action: Action) -> int:
 func assign(column: Column, action: Action, new_code: int) -> void:
 	if not _valid_code(column, new_code):
 		return
+	var previous := _snapshot()
 	var old_code := _codes[column][action]
 	for other: int in ([Column.GAMEPAD] if column == Column.GAMEPAD else [Column.LEFT_KEYS, Column.RIGHT_KEYS]):
 		var place := _codes[other].find(new_code)
@@ -61,13 +62,23 @@ func assign(column: Column, action: Action, new_code: int) -> void:
 			_codes[other][place] = old_code
 	_codes[column][action] = new_code
 	_save()
-	changed.emit(_codes.duplicate())
+	if _codes != previous:
+		changed.emit(_snapshot(), previous)
 
 
 func reset() -> void:
+	var previous := _snapshot()
 	_codes = _defaults()
 	_save()
-	changed.emit(_codes.duplicate())
+	if _codes != previous:
+		changed.emit(_snapshot(), previous)
+
+
+func _snapshot() -> Array[PackedInt32Array]:
+	var result: Array[PackedInt32Array] = []
+	for codes in _codes:
+		result.append(codes.duplicate())
+	return result
 
 
 func label(column: Column, action: Action) -> String:

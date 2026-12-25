@@ -7,8 +7,11 @@ It is a new game. It uses no code, art or sound from any earlier Spacewar.
 
 ## Play
 
-Two players, one screen. Either ship, or both, can be played by the computer. Press **A** on a gamepad (or **E** or **numpad 9**) to join. The match
-starts when both ships have a player.
+Two players, one screen. On the start screen, use the D-pad, left stick or arrow keys to select
+a ship. Move left or right to leave it open or pick a robot level. Press **A** on a gamepad
+(or **E** or **numpad 9**) to take the selected open ship or the first open one. Press **B**
+on your gamepad to give up your seat. When both ships are filled, press **Start** or **Enter**
+to play.
 
 | | Gamepad | Keyboard, left | Keyboard, right |
 |---|---|---|---|
@@ -68,9 +71,10 @@ The newest 20 sessions are kept, up to about 100 MB. Each line is one event in J
 
 ### Agent access
 
-On desktop, Agent access is off by default. Turn it on in Options to let an agent on the same
-computer read the match, seat robots in the lobby, and change robot settings. With the game
-running, add the lobby address to your client:
+On desktop, Agent access is off by default. Turn it on from the start screen or Options to let
+an agent on the same computer read the match, seat robots on the start screen, and change robot
+settings. A person must still start the match. Add the address shown on the start screen to
+your client:
 
 ```sh
 claude mcp add --transport http slopwar http://127.0.0.1:19620/mcp

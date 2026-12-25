@@ -20,6 +20,7 @@ var _round_result_text := ""
 var _log := SessionLog.new()
 var _duel: Duel
 var _is_playing := false
+var _start_notice := ""
 var _options_paused_round := false
 var _pad_press_usec: Dictionary[int, int] = {}
 var _waiting_pads: Dictionary[int, int] = {}
@@ -56,11 +57,11 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	for device in Input.get_connected_joypads():
 		_on_joy_connection_changed(device, true)
-	_controls.changed.connect(func(bindings: Array[PackedInt32Array]) -> void:
-		_log.event("controls.changed", {"mark": _mark_shortcuts(), "bindings": bindings}))
+	_controls.changed.connect(_record_controls)
 	var desktop := OS.has_feature("pc") and not OS.has_feature("web")
 	_help.setup(_controls, _robot_levels, desktop, not OS.has_feature("web") and not OS.has_feature("ios"))
 	_help.level_changed.connect(_set_robot_level)
+	_help.start_ship_changed.connect(_change_start_ship)
 	_help.warning_voices_changed.connect(_set_warning_voices)
 	_help.closed.connect(_close_options)
 	_help.fullscreen_requested.connect(_toggle_fullscreen)
@@ -85,40 +86,49 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _menu_pad_echo(event):
-		_controls.hold_menu_press(event)
-		get_viewport().set_input_as_handled()
+		_consume_menu_press(event)
 		return
 	if _help.is_editing:
-		_controls.hold_menu_press(event)
+		_consume_menu_press(event)
 		_help.handle(event)
-		get_viewport().set_input_as_handled()
 		return
 	if _is_press(event, [KEY_TAB], [JOY_BUTTON_BACK]):
-		_controls.hold_menu_press(event)
+		_consume_menu_press(event)
 		_open_options(event.device if event is InputEventJoypadButton else -1)
-		get_viewport().set_input_as_handled()
+		return
+	if not _is_playing and _is_press(event, [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_START]):
+		_consume_menu_press(event)
+		_start_match()
 		return
 	if _is_press(event, [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START]):
-		_controls.hold_menu_press(event)
+		_consume_menu_press(event)
 		if _is_playing and null not in _pilots:
 			get_tree().paused = not get_tree().paused
 			_refresh()
-		get_viewport().set_input_as_handled()
 		return
 	var device := Pilot.joining_device(event, _controls)
+	if not _is_playing and device != Pilot.NO_DEVICE:
+		_consume_menu_press(event)
 	if device >= 0:
 		_pad_press_usec[device] = Time.get_ticks_usec()
 		_seat_pad(device)
 	elif device != Pilot.NO_DEVICE:
-		_seat(device)
+		_seat(device, -1 if _is_playing else _help.start_seat())
 	elif _is_press(event, [KEY_F3], []):
-		_seat_computer(0)
+		_add_robot_from_input(0)
 	elif _is_press(event, [KEY_F4], []):
-		_seat_computer(1)
+		_add_robot_from_input(1)
 	elif _is_press(event, [], [JOY_BUTTON_Y]):
-		_seat_computer(_pilots.find(null))
+		if not _is_playing:
+			_consume_menu_press(event)
+		_add_robot_from_input(_pilots.find(null))
+	elif not _is_playing and _is_press(event, [], [JOY_BUTTON_B]):
+		_consume_menu_press(event)
+		_leave_start_seat(event.device)
 	elif OS.has_feature("pc") and _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
+	elif not _is_playing and _help.move_at_start(event):
+		_consume_menu_press(event)
 	elif (_controls.is_key_free(KEY_F12) and _is_press(event, [KEY_F12], [])) \
 			or (_controls.is_free(JOY_BUTTON_RIGHT_STICK) and _is_press(event, [], [JOY_BUTTON_RIGHT_STICK])):
 		_log.flush_orders()
@@ -127,6 +137,11 @@ func _input(event: InputEvent) -> void:
 			_mark.text = "Marked"
 			_mark_until = Time.get_ticks_msec() + 850
 			_mark.show()
+
+
+func _consume_menu_press(event: InputEvent) -> void:
+	_controls.hold_menu_press(event)
+	get_viewport().set_input_as_handled()
 
 
 ## Steam may deliver one press from both a virtual and a physical controller.
@@ -138,7 +153,11 @@ func _menu_pad_echo(event: InputEvent) -> bool:
 	var other := _menu_pad_device[button] if _menu_pad_device.has(button) else Pilot.NO_DEVICE
 	if other >= 0 and now - _menu_pad_usec[button] <= TWIN_WINDOW_USEC and _opposite_pads(event.device, other):
 		return true
-	var accepted := _help.accepts_pad(event.device) if _help.is_editing else button in [JOY_BUTTON_START, JOY_BUTTON_BACK]
+	var accepted := button in [JOY_BUTTON_START, JOY_BUTTON_BACK]
+	if _help.is_editing:
+		accepted = _help.accepts_pad(event.device)
+	elif not _is_playing:
+		accepted = accepted or button == JOY_BUTTON_Y or (button == JOY_BUTTON_B and _seat_for_device(event.device) >= 0)
 	if accepted:
 		_menu_pad_device[button] = event.device
 		_menu_pad_usec[button] = now
@@ -184,9 +203,10 @@ func _process(_delta: float) -> void:
 		return
 	var now := Time.get_ticks_usec()
 	for device: int in _waiting_pads.keys():
-		if now - _waiting_pads[device] > TWIN_WINDOW_USEC:
+		if now - _pad_press_usec[device] > TWIN_WINDOW_USEC:
+			var preferred := _waiting_pads[device]
 			_waiting_pads.erase(device)
-			_seat(device)
+			_seat(device, preferred)
 			if null not in _pilots:
 				return  # Filling the match clears any remaining requests.
 
@@ -212,6 +232,14 @@ func _seat_computer(seat: int, profile: RobotProfile = null) -> void:
 		_fill(seat, robot)
 
 
+func _add_robot_from_input(seat: int) -> void:
+	if seat < 0 or _pilots[seat] != null:
+		return
+	_seat_computer(seat)
+	if not _is_playing:
+		_log_setting(NAMES[seat], "Open", "Robot: " + _help.robot_level(seat))
+
+
 func _new_robot(seat: int, profile: RobotProfile = null) -> ComputerPilot:
 	var robot := ComputerPilot.new(randi(), RobotProfile.new(_robot_levels[seat]) if profile == null else profile)
 	robot.plan_changed.connect(func(plan: String) -> void:
@@ -232,8 +260,38 @@ func _load_robot_levels() -> void:
 			_robot_levels[i] = level as RobotProfile.Level
 
 
-func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
+func _change_start_ship(seat: int, step: int) -> void:
+	var pilot := _pilots[seat]
+	var robot := pilot as ComputerPilot
+	if pilot != null and robot == null:
+		return
+	var current := 0 if robot == null else int(robot.profile.level) + 1
+	var next := posmod(current + step, RobotProfile.NAMES.size() + 1)
+	var before := "Open" if robot == null else "Robot: " + robot.profile.label()
+	var after := "Open"
+	if next == 0:
+		_vacate(seat)
+	else:
+		var level := (next - 1) as RobotProfile.Level
+		after = "Robot: " + RobotProfile.NAMES[level]
+		_save_robot_level(seat, level)
+		if robot == null:
+			_seat_computer(seat)
+		else:
+			robot.use_profile(RobotProfile.new(level))
+	_log_setting(NAMES[seat], before, after)
+	_refresh()
+
+
+func _save_robot_level(seat: int, level: RobotProfile.Level) -> void:
 	_robot_levels[seat] = level
+	_settings.set_value("robots", "ab"[seat], RobotProfile.NAMES[level])
+	_save_settings()
+
+
+func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
+	var before := _help.robot_level(seat)
+	_save_robot_level(seat, level)
 	var name_of_level := RobotProfile.NAMES[level]
 	var robot := _pilots[seat] as ComputerPilot
 	if robot != null:
@@ -241,8 +299,7 @@ func _set_robot_level(seat: int, level: RobotProfile.Level) -> void:
 		if _is_playing:
 			_log.event("robot.profile", {"ship": "ab"[seat], "robot_level": name_of_level,
 				"robot_dials": robot.profile.dials()})
-	_settings.set_value("robots", "ab"[seat], name_of_level)
-	_save_settings()
+	_log_setting(NAMES[seat] + " robot", before, name_of_level)
 	_refresh()
 
 
@@ -256,23 +313,38 @@ func _save_settings() -> Error:
 
 
 func _set_agent_access(enabled: bool) -> void:
+	var before: bool = _settings.get_value("agent", "enabled", false) == true
 	_apply_agent_access(enabled)
 	_settings.set_value("agent", "enabled", enabled)
 	_help.show_agent_save_status(_save_settings() == OK)
+	_log_setting("Agent access", before, enabled)
 	_refresh()
 
 
 func _set_warning_voices(enabled: bool) -> void:
+	var before := _warning_voices
 	_warning_voices = enabled
 	_duel.set_warning_voices(enabled)
 	_settings.set_value("audio", "warning_voices", enabled)
 	_save_settings()
+	_log_setting("Warning voices", before, enabled)
 	_refresh()
+
+
+func _log_setting(setting: String, before: Variant, after: Variant) -> void:
+	if before != after:
+		_log.event("setting.changed", {"name": setting, "old": before, "new": after})
+
+
+func _record_controls(bindings: Array[PackedInt32Array], previous: Array[PackedInt32Array]) -> void:
+	_log.event("controls.changed", {"name": "Controls", "old": previous, "new": bindings,
+		"mark": _mark_shortcuts(), "bindings": bindings})
 
 
 func _apply_agent_access(enabled: bool) -> void:
 	_stop_agent()
 	var status := "Off"
+	var address := ""
 	if enabled:
 		# Load by path so the portable export can omit the entire server.
 		var script := load(AGENT_SERVER) as GDScript
@@ -284,11 +356,12 @@ func _apply_agent_access(enabled: bool) -> void:
 		if result == OK:
 			get_tree().process_frame.connect(Callable(_agent, "poll"))
 			status = "On"
+			address = str(_agent.call("address"))
 		else:
 			status = "Port unavailable"
 			_agent = null
 			_log.event("agent.listen_failed", {"reason": error_string(result)})
-	_help.show_agent_access(enabled, status)
+	_help.show_agent_access(enabled, status, address)
 
 
 func _stop_agent() -> void:
@@ -366,15 +439,21 @@ func _match_status() -> Dictionary:
 		"round": _match_round, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
 
 
-## Gives the device the first free seat.
-func _seat(device: int) -> void:
-	var seat := _pilots.find(null)
-	if seat < 0 or _help.is_editing:
+## Gives the device the selected free seat, or the first open one.
+func _seat(device: int, preferred: int) -> void:
+	var seat := preferred if preferred >= 0 and _pilots[preferred] == null else _pilots.find(null)
+	if seat < 0 or _help.is_editing or _seat_for_device(device) >= 0:
 		return
-	for pilot in _pilots:
-		if pilot != null and pilot.device == device:
-			return
 	_fill(seat, Pilot.new(device, _controls))
+	if not _is_playing:
+		_log_setting(NAMES[seat], "Open", "Player")
+
+
+func _seat_for_device(device: int) -> int:
+	for i in _pilots.size():
+		if _pilots[i] != null and _pilots[i].device == device:
+			return i
+	return -1
 
 
 func _seat_pad(device: int) -> void:
@@ -392,7 +471,7 @@ func _seat_pad(device: int) -> void:
 	for other: int in _waiting_pads:
 		if _mirrors(device, other):
 			return
-	_waiting_pads[device] = _pad_press_usec[device]
+	_waiting_pads[device] = -1 if _is_playing else _help.start_seat()
 
 
 func _drop_mirrored_waits(device: int) -> void:
@@ -418,17 +497,46 @@ func _is_steam_pad(device: int) -> bool:
 		or Input.get_joy_name(device).contains("Steam Virtual")
 
 
-## The match starts, or goes on, when both seats are taken.
+## A match paused for a missing controller resumes once its seats are filled.
 func _fill(seat: int, pilot: Pilot) -> void:
 	_pilots[seat] = pilot
+	_start_notice = ""
 	_log.event("player.joined", {"ship": "ab"[seat], "device": pilot.device})
 	if null not in _pilots:
 		_waiting_pads.clear()
-		get_tree().paused = false
-		if not _is_playing:
-			_is_playing = true
-			_next_round()
+		if _is_playing:
+			get_tree().paused = false
 	_refresh()
+
+
+func _start_match() -> void:
+	var open: Array[String] = []
+	for i in _pilots.size():
+		if _pilots[i] == null:
+			open.append(NAMES[i])
+	if not open.is_empty():
+		_start_notice = "%s %s open" % [" and ".join(open), "is" if open.size() == 1 else "are"]
+		_refresh()
+		return
+	_waiting_pads.clear()
+	_controls.hold_menu_axes(Input.get_connected_joypads())
+	_is_playing = true
+	_next_round()
+
+
+func _leave_start_seat(device: int) -> void:
+	_waiting_pads.erase(device)
+	var seat := _seat_for_device(device)
+	if seat >= 0:
+		_vacate(seat)
+		_log_setting(NAMES[seat], "Player", "Open")
+		_refresh()
+
+
+func _vacate(seat: int) -> void:
+	_log.event("player.left", {"ship": "ab"[seat], "device": _pilots[seat].device})
+	_pilots[seat] = null
+	_start_notice = ""
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
@@ -444,17 +552,18 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	_pad_names.erase(device)
 	_pad_press_usec.erase(device)
 	_waiting_pads.erase(device)
-	for i in _pilots.size():
-		if _pilots[i] != null and _pilots[i].device == device:
-			_log.event("player.left", {"ship": "ab"[i], "device": device})
-			_pilots[i] = null
-			get_tree().paused = _is_playing
+	var seat := _seat_for_device(device)
+	if seat >= 0:
+		_vacate(seat)
+		get_tree().paused = _is_playing
 	_refresh()
 
 
 func _show_lobby() -> void:
 	_waiting_pads.clear()
 	_is_playing = false
+	_start_notice = ""
+	_help.reset_start()
 	_match_round = 0
 	_clear_seats()
 	_score.assign([0, 0])
@@ -514,16 +623,14 @@ func _on_decided(winner: int) -> void:
 func _refresh() -> void:
 	var paused := get_tree().paused
 	_title.visible = not _is_playing
-	_help.visible = _help.is_editing
+	_help.visible = _help.is_editing or not _is_playing
 	_message.visible = not _help.is_editing
 	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices)
 	_score_label.visible = _is_playing
 	_score_label.text = "%d  –  %d" % _score
-	_message.text = _round_result_text
-	if not _is_playing or paused:
-		var lines: Array[String] = []
-		if paused:
-			lines.append("Paused")
+	_message.text = _round_result_text if _is_playing else _start_notice
+	if paused:
+		var lines: Array[String] = ["Paused"]
 		var invitation := "press A  (keyboard: %s or %s)" % [
 			_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
 			_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
@@ -537,14 +644,14 @@ func _refresh() -> void:
 		lines.append("Back or Tab: Options")
 		if null in _pilots:
 			lines.append("Y: add computer  (F3 or F4)")
-		elif paused:
+		else:
 			lines.append("Start, Esc or P: continue")
 		_message.text = "\n".join(lines)
-	if not _is_playing and _agent != null:
-		_message.text += "\nAgent access: " + str(_agent.call("address"))
 
 
 func _toggle_fullscreen() -> void:
 	var window := get_window()
-	window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	var before := window.mode == Window.MODE_FULLSCREEN
+	window.mode = Window.MODE_WINDOWED if before else Window.MODE_FULLSCREEN
+	_log_setting("Full screen", before, window.mode == Window.MODE_FULLSCREEN)
 	_refresh()

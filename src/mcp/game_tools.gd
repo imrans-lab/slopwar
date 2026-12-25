@@ -15,7 +15,7 @@ static var catalog: Array[Dictionary] = [{
 }, {
 	"name": SET_ROBOT,
 	"description": "Change a robot's dials at any time, including during a round. Choosing a level resets its dials. "
-		+ "Robots can be seated only in the lobby. Seating the second ship starts the match.",
+		+ "Robots can be seated only on the start screen. A person starts the match once both ships are filled.",
 	"inputSchema": {"type": "object", "required": REQUIRED_SHIP, "additionalProperties": false, "properties": {
 		"ship": {"type": "string", "enum": SHIPS}, "level": {"type": "string", "enum": RobotProfile.NAMES},
 		"dials": {"type": "object", "additionalProperties": false, "properties": {

@@ -1,8 +1,9 @@
 class_name ControlsPanel
 extends PanelContainer
-## Options and the control bindings page.
+## The start screen, Options and the control bindings page.
 
 signal level_changed(seat: int, level: RobotProfile.Level)
+signal start_ship_changed(seat: int, step: int)
 signal agent_access_changed(enabled: bool)
 signal warning_voices_changed(enabled: bool)
 signal fullscreen_requested
@@ -29,9 +30,12 @@ var _in_match := false
 var _fullscreen := false
 var _agent_enabled := false
 var _agent_status := "Off"
+var _agent_address := ""
 var _agent_saved := true
 var _warning_voices := true
 var _row := 0
+var _start_row := 0
+var _start_rows := 0
 var _action := 0
 var _column := Controls.Column.GAMEPAD
 var _gamepad := -1
@@ -50,6 +54,7 @@ func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool,
 	_rows.assign([Row.ROBOT_A, Row.ROBOT_B])
 	if desktop:
 		_rows.append(Row.AGENT)
+	_start_rows = _rows.size()
 	_rows.append(Row.VOICES)
 	if desktop:
 		_rows.append(Row.FULLSCREEN)
@@ -58,9 +63,10 @@ func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool,
 		_rows.append(Row.QUIT)
 
 
-func show_agent_access(enabled: bool, status: String) -> void:
+func show_agent_access(enabled: bool, status: String, address: String) -> void:
 	_agent_enabled = enabled
 	_agent_status = status
+	_agent_address = address
 	_refresh()
 
 
@@ -75,6 +81,15 @@ func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool, warning_
 func robot_level(seat: int) -> String:
 	var robot := _robot(seat)
 	return robot.profile.label() if robot != null else RobotProfile.NAMES[_levels[seat]]
+
+
+func start_seat() -> int:
+	return _start_row if _start_row < _levels.size() else -1
+
+
+func reset_start() -> void:
+	_start_row = 0
+	release_gamepad(_gamepad)
 
 
 func _robot(seat: int) -> ComputerPilot:
@@ -114,6 +129,27 @@ func release_gamepad(device: int) -> void:
 
 func accepts_pad(device: int) -> bool:
 	return _gamepad < 0 or _gamepad == device
+
+
+func move_at_start(event: InputEvent) -> bool:
+	var from_gamepad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if from_gamepad and not accepts_pad(event.device):
+		return false
+	if _is_resting(event):
+		return false
+	var direction := _direction(event)
+	if direction == Vector2i.ZERO:
+		return false
+	if from_gamepad and _gamepad < 0:
+		_gamepad = event.device
+	if direction.y != 0:
+		_start_row = posmod(_start_row + direction.y, _start_rows)
+	elif _start_row < _levels.size():
+		start_ship_changed.emit(_start_row, direction.x)
+	else:
+		agent_access_changed.emit(not _agent_enabled)
+	_refresh()
+	return true
 
 
 func handle(event: InputEvent) -> void:
@@ -262,7 +298,13 @@ func _row_text(row: Row) -> PackedStringArray:
 	match row:
 		Row.ROBOT_A: return ["Ship A robot", "< %s >" % robot_level(0)]
 		Row.ROBOT_B: return ["Ship B robot", "< %s >" % robot_level(1)]
-		Row.AGENT: return ["Agent access", "< %s >" % (_agent_status if _agent_saved else _agent_status + ", not saved")]
+		Row.AGENT:
+			var status := _agent_status
+			if not is_editing and not _agent_address.is_empty():
+				status += " · " + _agent_address
+			if not _agent_saved:
+				status += ", not saved"
+			return ["Agent access", "< %s >" % status]
 		Row.VOICES: return ["Warning voices", "< On >" if _warning_voices else "< Off >"]
 		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
 		Row.CONTROLS: return ["Controls", "Change bindings"]
@@ -273,6 +315,8 @@ func _row_text(row: Row) -> PackedStringArray:
 
 func _refresh() -> void:
 	if not is_editing:
+		if not _in_match:
+			_show_start()
 		return
 	if _bindings:
 		_show_bindings()
@@ -286,6 +330,31 @@ func _refresh() -> void:
 	if _confirming:
 		hint = "%s?  A or Enter: confirm      B, Back or Esc: cancel" % _row_text(_rows[_row])[0]
 	_text.text = "[center]Options\n[table=2]%s[/table]\n%s[/center]" % [cells, hint]
+
+
+func _show_start() -> void:
+	var cells := ""
+	for i in _start_rows:
+		var words := _row_text(Row.AGENT) if i == _levels.size() else _start_ship(i)
+		var cell := CHOSEN_CELL if i == _start_row else CELL
+		cells += cell % words[0] + cell % words[1]
+	var join_keys := "%s or %s" % [
+		_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
+		_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
+	var hint := "D-pad, left stick or arrows: move or change\n"
+	hint += "A or %s: join      B: leave      Y: add computer\n" % join_keys
+	hint += "Start or Enter: play      Back or Tab: Options"
+	_text.text = "[center][table=2]%s[/table]\n%s[/center]" % [cells, hint]
+
+
+func _start_ship(seat: int) -> PackedStringArray:
+	var pilot := _pilots[seat] if seat < _pilots.size() else null
+	var who := "Open"
+	if pilot is ComputerPilot:
+		who = "Robot: " + robot_level(seat)
+	elif pilot != null:
+		return ["Ship %s" % "AB"[seat], "Player"]
+	return ["Ship %s" % "AB"[seat], "< %s >" % who]
 
 
 func _show_bindings() -> void:
