@@ -77,4 +77,4 @@ func _held_after_join(action: Controls.Action) -> bool:
 
 
 func _steers(button: JoyButton) -> bool:
-	return _controls.is_free(button) and Input.is_joy_button_pressed(device, button)
+	return _controls.is_free(button) and _controls.button_held(device, button)

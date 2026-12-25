@@ -14,6 +14,8 @@ const NOTHING := -1
 const AXIS := 1000
 const STICK_DEAD_ZONE := 0.25
 const FIRM_PRESS := 0.6  ## How far a stick or trigger must move to be chosen.
+const MENU_KEYBOARD := -1
+const NOT_DIGITAL := Vector2i(-2, -1)
 const FIXED_BUTTONS: Array[JoyButton] = [JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_F3, KEY_F4, KEY_F11]
 const BUTTON_NAMES: Dictionary[int, String] = {
@@ -30,6 +32,7 @@ const BUTTON_NAMES: Dictionary[int, String] = {
 }
 
 var _codes: Array[PackedInt32Array] = _defaults()
+var _menu_held: Dictionary[Vector2i, bool] = {}
 
 
 static func _defaults() -> Array[PackedInt32Array]:
@@ -48,6 +51,8 @@ func code(column: Column, action: Action) -> int:
 
 ## Gives the action a new control. If something else used it, that gets this action's old one.
 func assign(column: Column, action: Action, new_code: int) -> void:
+	if not _valid_code(column, new_code):
+		return
 	var old_code := _codes[column][action]
 	for other: int in ([Column.GAMEPAD] if column == Column.GAMEPAD else [Column.LEFT_KEYS, Column.RIGHT_KEYS]):
 		var place := _codes[other].find(new_code)
@@ -102,13 +107,47 @@ static func key_code(event: InputEvent) -> int:
 func strength(device: int, column: Column, action: Action) -> float:
 	var value := code(column, action)
 	if column != Column.GAMEPAD:
-		return float(Input.is_physical_key_pressed(value as Key))
+		return float(not _menu_held.has(Vector2i(MENU_KEYBOARD, value)) and Input.is_physical_key_pressed(value as Key))
 	if value < AXIS:
-		return float(Input.is_joy_button_pressed(device, value as JoyButton))
+		return float(button_held(device, value as JoyButton))
 	# Both direction codes divide to the same axis, discarding the direction bit.
 	@warning_ignore("integer_division")
 	var amount := Input.get_joy_axis(device, (value - AXIS) / 2 as JoyAxis) * (1.0 if value % 2 == 1 else -1.0)
 	return clampf(inverse_lerp(STICK_DEAD_ZONE, 1.0, amount), 0.0, 1.0)
+
+
+func button_held(device: int, button: JoyButton) -> bool:
+	return not _menu_held.has(Vector2i(device, button)) and Input.is_joy_button_pressed(device, button)
+
+
+func hold_menu_press(event: InputEvent) -> void:
+	var control := _digital_control(event)
+	if control != NOT_DIGITAL and event.is_pressed():
+		_menu_held[control] = true
+
+
+## The gameplay poll and event routing both leave menu presses alone up to release.
+func was_menu_press(event: InputEvent) -> bool:
+	var control := _digital_control(event)
+	if not _menu_held.has(control):
+		return false
+	if not event.is_pressed():
+		_menu_held.erase(control)
+	return true
+
+
+func release_device(device: int) -> void:
+	for control: Vector2i in _menu_held.keys():
+		if control.x == device:
+			_menu_held.erase(control)
+
+
+static func _digital_control(event: InputEvent) -> Vector2i:
+	if event is InputEventKey:
+		return Vector2i(MENU_KEYBOARD, (event as InputEventKey).physical_keycode)
+	if event is InputEventJoypadButton:
+		return Vector2i(event.device, (event as InputEventJoypadButton).button_index)
+	return NOT_DIGITAL
 
 
 ## True when no action uses this gamepad button.
@@ -156,6 +195,9 @@ func _load_group(file: ConfigFile, columns: Array[Column], group: String) -> voi
 			var saved_code := NOTHING
 			if value is int:
 				saved_code = value
+			if column == Column.GAMEPAD and saved_code in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
+				codes[slot] = NOTHING
+				continue
 			if not _valid_code(column, saved_code) or used.has(saved_code):
 				push_warning("Invalid saved %s controls. Using defaults for this group." % group)
 				return
@@ -163,6 +205,16 @@ func _load_group(file: ConfigFile, columns: Array[Column], group: String) -> voi
 			used[saved_code] = true
 		loaded.append(codes)
 	for i in columns.size():
+		if columns[i] == Column.GAMEPAD:
+			for slot in loaded[i].size():
+				if loaded[i][slot] == NOTHING:
+					var fallback := _codes[Column.GAMEPAD][slot]
+					for candidate: int in _codes[Column.GAMEPAD]:
+						if not used.has(fallback):
+							break
+						fallback = candidate
+					loaded[i][slot] = fallback
+					used[fallback] = true
 		_codes[columns[i]] = loaded[i]
 
 

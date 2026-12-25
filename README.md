@@ -20,12 +20,20 @@ starts when both ships have a player.
 | Energy to shield | Left bumper | C | Numpad 3 |
 | Shield to energy | Right bumper | Z | Numpad 1 |
 | Computer player | Y | F3: ship A | F4: ship B |
-| Pause | Start | Esc | |
+| Pause or resume | Start | Esc or P | |
+| Options | Back | Tab | |
 | Mark an odd moment in the log | Press the right stick | F12 | |
 
-To change the ship controls, press **left bumper** or **Tab** in the lobby or while paused. Your
-choices are saved. All gamepads share one layout.
-In Settings, choose Easy, Normal, Hard, or Extreme for each ship's robot.
+Open **Options** from the lobby or during a match. Opening it during play pauses the match.
+Use the D-pad, left stick or arrow keys to move and change values. Press **A** or **Enter** to
+choose, and **B** or **Esc** to go back. Closing Options this way resumes a round that Options
+paused. **Start** or **P** closes Options and resumes even if you paused first.
+
+Choose Easy, Normal, Hard or Extreme for each ship's robot. Open **Controls** to change the
+bindings. Move left or right to reach any of the three columns, and press **X** or **Delete** to
+restore the defaults. Robot levels and bindings are saved. All gamepads share one layout.
+Use **End match** or **Clear seats** to return to an empty lobby. Ending a match or quitting
+requires a second confirmation.
 
 - A hit with no shield left destroys you. So does touching the black hole.
 - Missiles cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.
@@ -56,7 +64,7 @@ The newest 20 sessions are kept, up to about 100 MB. Each line is one event in J
 
 ### Agent access
 
-On desktop, Agent access is off by default. Turn it on in Settings to let an agent on the same
+On desktop, Agent access is off by default. Turn it on in Options to let an agent on the same
 computer read the match, seat robots in the lobby, and change robot settings. With the game
 running, add the lobby address to your client:
 

@@ -1,11 +1,17 @@
 class_name ControlsPanel
 extends PanelContainer
-## Lets players change robot levels and controls with a gamepad or keyboard.
+## Options and the control bindings page.
 
 signal level_changed(seat: int, level: RobotProfile.Level)
 signal agent_access_changed(enabled: bool)
+signal fullscreen_requested
+signal end_requested
+signal quit_requested
+signal closed(resume: bool)
 
-const ROWS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
+enum Row { ROBOT_A, ROBOT_B, AGENT, FULLSCREEN, CONTROLS, END, QUIT }
+
+const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
 const COLUMNS := 3
 const HEADING := "[cell padding=14,1,14,1][color=#ffc27a]%s[/color][/cell]"
@@ -17,25 +23,33 @@ var is_editing := false
 var _controls: Controls
 var _levels: Array[RobotProfile.Level]
 var _pilots: Array[Pilot] = []
-var _desktop := false
+var _rows: Array[Row] = []
+var _in_match := false
+var _fullscreen := false
 var _agent_enabled := false
 var _agent_status := "Off"
 var _agent_saved := true
 var _row := 0
+var _action := 0
 var _column := Controls.Column.GAMEPAD
 var _gamepad := -1
-var _is_waiting := false  ## For the new control to be pressed.
-var _pushed_axes: Array[int] = []  ## Sticks and triggers that must be let go before they count.
+var _bindings := false
+var _confirming := false
+var _is_waiting := false
+var _pushed_axes: Array[int] = []
 
 @onready var _text: RichTextLabel = $Controls
 
 
-func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool) -> void:
+func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool, can_quit: bool) -> void:
 	_controls = controls
 	_levels = levels
-	_desktop = desktop
-	_row = -_levels.size()
-	_refresh()
+	_rows.assign([Row.ROBOT_A, Row.ROBOT_B])
+	if desktop:
+		_rows.append_array([Row.AGENT, Row.FULLSCREEN])
+	_rows.append_array([Row.CONTROLS, Row.END])
+	if can_quit:
+		_rows.append(Row.QUIT)
 
 
 func show_agent_access(enabled: bool, status: String) -> void:
@@ -44,9 +58,16 @@ func show_agent_access(enabled: bool, status: String) -> void:
 	_refresh()
 
 
-func show_pilots(pilots: Array[Pilot]) -> void:
+func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool) -> void:
 	_pilots = pilots
+	_in_match = in_match
+	_fullscreen = fullscreen
 	_refresh()
+
+
+func robot_level(seat: int) -> String:
+	var robot := _robot(seat)
+	return robot.profile.label() if robot != null else RobotProfile.NAMES[_levels[seat]]
 
 
 func _robot(seat: int) -> ComputerPilot:
@@ -61,11 +82,19 @@ func show_agent_save_status(saved: bool) -> void:
 
 func open(gamepad: int) -> void:
 	is_editing = true
+	_bindings = false
+	_confirming = false
 	_is_waiting = false
 	_gamepad = gamepad
+	_row = 0
+	_action = 0
 	_pushed_axes.clear()
 	_column = Controls.Column.GAMEPAD if gamepad >= 0 else Controls.Column.LEFT_KEYS
 	_refresh()
+
+
+func close() -> void:
+	is_editing = false
 
 
 func release_gamepad(device: int) -> void:
@@ -74,87 +103,131 @@ func release_gamepad(device: int) -> void:
 		_pushed_axes.clear()
 
 
-## Takes every event while editing.
+func accepts_pad(device: int) -> bool:
+	return _gamepad < 0 or _gamepad == device
+
+
 func handle(event: InputEvent) -> void:
 	var from_gamepad := event is InputEventJoypadButton or event is InputEventJoypadMotion
-	if from_gamepad and _gamepad >= 0 and event.device != _gamepad:
+	if from_gamepad and not accepts_pad(event.device):
 		return
 	if _is_resting(event):
 		return
 	if from_gamepad and _gamepad < 0:
 		_gamepad = event.device
-	if _is_waiting:
+	if _is_key(event, KEY_P) or _is_button(event, JOY_BUTTON_START):
+		closed.emit(true)
+	elif _is_waiting:
 		_take(event)
 	else:
 		_navigate(event)
 	_refresh()
 
 
-## Tracks sticks and triggers, so that one push counts once. True when the event means nothing new.
+## One stick push counts once, until it returns to rest.
 func _is_resting(event: InputEvent) -> bool:
 	if event is not InputEventJoypadMotion:
-		return not event.is_pressed()
+		return not event.is_pressed() or event.is_echo()
 	var motion := event as InputEventJoypadMotion
-	var is_pushed := absf(motion.axis_value) > Controls.FIRM_PRESS
 	if absf(motion.axis_value) < STICK_REST:
 		_pushed_axes.erase(motion.axis)
-	if not is_pushed or motion.axis in _pushed_axes:
+	if absf(motion.axis_value) <= Controls.FIRM_PRESS or motion.axis in _pushed_axes:
 		return true
 	_pushed_axes.append(motion.axis)
 	return false
 
 
 func _take(event: InputEvent) -> void:
-	if _is_key(event, KEY_ESCAPE) or _is_button(event, JOY_BUTTON_START):
+	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) or _is_button(event, JOY_BUTTON_BACK):
 		_is_waiting = false
 		return
 	var code := Controls.pad_code(event) if _column == Controls.Column.GAMEPAD else Controls.key_code(event)
 	if code != Controls.NOTHING:
-		_controls.assign(_column, _row as Controls.Action, code)
+		_controls.assign(_column, _action as Controls.Action, code)
 		_is_waiting = false
 
 
 func _navigate(event: InputEvent) -> void:
-	if _row < 0 and event.is_echo():
+	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) or _is_button(event, JOY_BUTTON_B):
+		if _confirming:
+			_confirming = false
+		elif _bindings:
+			_bindings = false
+		else:
+			closed.emit(false)
 		return
-	var stick := Vector2.ZERO
+	var confirm := _is_key(event, KEY_ENTER) or _is_button(event, JOY_BUTTON_A)
+	if _confirming:
+		if confirm:
+			if _rows[_row] == Row.END:
+				end_requested.emit()
+			else:
+				quit_requested.emit()
+		return
+	var direction := _direction(event)
+	if _bindings:
+		_move_bindings(event, direction, confirm)
+	elif direction.y != 0:
+		_row = posmod(_row + direction.y, _rows.size())
+	else:
+		_choose(direction.x, confirm)
+
+
+func _move_bindings(event: InputEvent, direction: Vector2i, confirm: bool) -> void:
+	if direction.y != 0:
+		_action = posmod(_action + direction.y, ACTIONS.size())
+	elif direction.x != 0:
+		_column = posmod(_column + direction.x, COLUMNS) as Controls.Column
+	elif _is_key(event, KEY_DELETE) or _is_button(event, JOY_BUTTON_X):
+		_controls.reset()
+	elif confirm:
+		_is_waiting = true
+
+
+func _choose(step: int, confirm: bool) -> void:
+	if step == 0 and not confirm:
+		return
+	match _rows[_row]:
+		Row.ROBOT_A, Row.ROBOT_B:
+			var seat := _row
+			var robot := _robot(seat)
+			var level := robot.profile.level if robot != null else _levels[seat]
+			level = posmod(level + (-1 if step < 0 else 1), RobotProfile.NAMES.size()) as RobotProfile.Level
+			level_changed.emit(seat, level)
+		Row.AGENT:
+			agent_access_changed.emit(not _agent_enabled)
+		Row.FULLSCREEN:
+			fullscreen_requested.emit()
+		Row.CONTROLS:
+			if confirm:
+				_bindings = true
+		Row.END:
+			if confirm:
+				if _in_match:
+					_confirming = true
+				else:
+					end_requested.emit()
+		Row.QUIT:
+			if confirm:
+				_confirming = true
+
+
+func _direction(event: InputEvent) -> Vector2i:
 	if event is InputEventJoypadMotion:
 		var motion := event as InputEventJoypadMotion
 		if motion.axis == JOY_AXIS_LEFT_X:
-			stick.x = motion.axis_value
-		elif motion.axis == JOY_AXIS_LEFT_Y:
-			stick.y = motion.axis_value
-	var first := -_levels.size() - int(_desktop)
-	var confirm := _is_key(event, KEY_ENTER) or _is_button(event, JOY_BUTTON_A)
-	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) or _is_button(event, JOY_BUTTON_B) \
-			or _is_button(event, JOY_BUTTON_START):
-		is_editing = false
-	elif _is_key(event, KEY_UP) or _is_button(event, JOY_BUTTON_DPAD_UP) or stick.y < 0.0:
-		_row = posmod(_row - first - 1, ROWS.size() - first) + first
-	elif _is_key(event, KEY_DOWN) or _is_button(event, JOY_BUTTON_DPAD_DOWN) or stick.y > 0.0:
-		_row = posmod(_row - first + 1, ROWS.size() - first) + first
-	elif _is_key(event, KEY_DELETE) or _is_button(event, JOY_BUTTON_X):
-		_controls.reset()
-	elif _row < 0:
-		var left := _is_key(event, KEY_LEFT) or _is_button(event, JOY_BUTTON_DPAD_LEFT) or stick.x < 0.0
-		var right := _is_key(event, KEY_RIGHT) or _is_button(event, JOY_BUTTON_DPAD_RIGHT) or stick.x > 0.0
-		if left or right or confirm:
-			if _desktop and _row == first:
-				agent_access_changed.emit(not _agent_enabled)
-			else:
-				var seat := _row + _levels.size()
-				var robot := _robot(seat)
-				var selected := robot.profile.level if robot != null else _levels[seat]
-				var level := posmod(selected + (-1 if left else 1), RobotProfile.NAMES.size())
-				level_changed.emit(seat, level as RobotProfile.Level)
-	elif _is_key(event, KEY_LEFT):
-		_column = posmod(_column - 1, COLUMNS) as Controls.Column
-	elif _is_key(event, KEY_RIGHT):
-		_column = posmod(_column + 1, COLUMNS) as Controls.Column
-	elif confirm:
-		_is_waiting = true
-	if event is InputEventJoypadButton or stick.y != 0.0:
-		_column = Controls.Column.GAMEPAD
+			return Vector2i(int(signf(motion.axis_value)), 0)
+		if motion.axis == JOY_AXIS_LEFT_Y:
+			return Vector2i(0, int(signf(motion.axis_value)))
+	if _is_key(event, KEY_UP) or _is_button(event, JOY_BUTTON_DPAD_UP):
+		return Vector2i.UP
+	if _is_key(event, KEY_DOWN) or _is_button(event, JOY_BUTTON_DPAD_DOWN):
+		return Vector2i.DOWN
+	if _is_key(event, KEY_LEFT) or _is_button(event, JOY_BUTTON_DPAD_LEFT):
+		return Vector2i.LEFT
+	if _is_key(event, KEY_RIGHT) or _is_button(event, JOY_BUTTON_DPAD_RIGHT):
+		return Vector2i.RIGHT
+	return Vector2i.ZERO
 
 
 func _is_key(event: InputEvent, key: Key) -> bool:
@@ -165,31 +238,44 @@ func _is_button(event: InputEvent, button: JoyButton) -> bool:
 	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == button
 
 
+func _row_text(row: Row) -> PackedStringArray:
+	match row:
+		Row.ROBOT_A: return ["Ship A robot", "< %s >" % robot_level(0)]
+		Row.ROBOT_B: return ["Ship B robot", "< %s >" % robot_level(1)]
+		Row.AGENT: return ["Agent access", "< %s >" % (_agent_status if _agent_saved else _agent_status + ", not saved")]
+		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
+		Row.CONTROLS: return ["Controls", "Change bindings"]
+		Row.END: return ["End match" if _in_match else "Clear seats", ""]
+		Row.QUIT: return ["Quit game", ""]
+	return []
+
+
 func _refresh() -> void:
-	var robot_rows := ""
-	if _desktop:
-		var chosen := is_editing and _row == -_levels.size() - 1
-		var status := _agent_status if _agent_saved else _agent_status + ", not saved"
-		robot_rows += HEADING % "Agent access"
-		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % status)
-	for i in _levels.size():
-		var robot := _robot(i)
-		var level := robot.profile.label() if robot != null else RobotProfile.NAMES[_levels[i]]
-		var chosen := is_editing and _row == i - _levels.size()
-		robot_rows += HEADING % ("Ship %s robot" % "AB"[i])
-		robot_rows += (CHOSEN_CELL if chosen else CELL) % ("< %s >" % level)
+	if not is_editing:
+		return
+	if _bindings:
+		_show_bindings()
+		return
+	var cells := ""
+	for index in _rows.size():
+		var words := _row_text(_rows[index])
+		var cell := CHOSEN_CELL if index == _row else CELL
+		cells += cell % words[0] + cell % words[1]
+	var hint := "D-pad, left stick or arrows: move or change      A or Enter: choose\nB or Esc: close      Start or P: resume"
+	if _confirming:
+		hint = "%s?  A or Enter: confirm      B or Esc: cancel" % _row_text(_rows[_row])[0]
+	_text.text = "[center]Options\n[table=2]%s[/table]\n%s[/center]" % [cells, hint]
+
+
+func _show_bindings() -> void:
 	var cells := HEADING % "" + HEADING % "Gamepad" + HEADING % "Keyboard, left" + HEADING % "Keyboard, right"
-	for row in ROWS.size():
-		cells += HEADING % ROWS[row]
+	for row in ACTIONS.size():
+		cells += HEADING % ACTIONS[row]
 		for column in COLUMNS:
-			var is_chosen := is_editing and row == _row and column == _column
+			var chosen := row == _action and column == _column
 			var words := _controls.label(column as Controls.Column, row as Controls.Action)
-			cells += (CHOSEN_CELL if is_chosen else CELL) % ("press it now" if is_chosen and _is_waiting else words)
-	cells += HEADING % "Computer player" + CELL % "Y" + CELL % "F3: ship A" + CELL % "F4: ship B"
-	cells += HEADING % "Pause" + CELL % "Start" + CELL % "Esc" + CELL % ""
-	var hint := "Left bumper or Tab: settings      F11: full screen"
-	if is_editing and _is_waiting:
-		hint = "Press the new control      Start or Esc: cancel"
-	elif is_editing:
-		hint = "D-pad or arrows: choose      A or Enter: change\nX or Delete: reset controls      B or Esc: done"
-	_text.text = "[center]Settings\n[table=2]%s[/table][/center]\n[table=4]%s[/table]\n[center]%s[/center]" % [robot_rows, cells, hint]
+			cells += (CHOSEN_CELL if chosen else CELL) % ("Press it now" if chosen and _is_waiting else words)
+	var hint := "D-pad, left stick or arrows: move      A or Enter: change\nX or Delete: reset controls      B or Esc: back"
+	if _is_waiting:
+		hint = "Press the new control      Back or Esc: cancel"
+	_text.text = "[center]Controls\n[table=4]%s[/table]\n%s[/center]" % [cells, hint]
