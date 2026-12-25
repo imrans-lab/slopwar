@@ -8,7 +8,10 @@ const SETTINGS_FILE := "user://settings.cfg"
 const AGENT_SERVER := "res://src/mcp/mcp_http.gd"
 const NEXT_ROUND_DELAY := 2.5
 const TWIN_WINDOW_USEC := 80_000
-const START_STICK := JOY_BUTTON_MAX  ## Both reports of a stick push share a key, even if their axes arrive out of order.
+const MOVE_BUTTONS: Dictionary[Vector2i, JoyButton] = {
+	Vector2i.UP: JOY_BUTTON_DPAD_UP, Vector2i.DOWN: JOY_BUTTON_DPAD_DOWN,
+	Vector2i.LEFT: JOY_BUTTON_DPAD_LEFT, Vector2i.RIGHT: JOY_BUTTON_DPAD_RIGHT,
+}
 
 var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
@@ -22,6 +25,7 @@ var _log := SessionLog.new()
 var _duel: Duel
 var _is_playing := false
 var _start_notice := ""
+var _start_sticks: Dictionary[int, bool] = {}
 var _options_paused_round := false
 var _pad_press_usec: Dictionary[int, int] = {}
 var _waiting_pads: Dictionary[int, int] = {}
@@ -107,8 +111,8 @@ func _input(event: InputEvent) -> void:
 			get_tree().paused = not get_tree().paused
 			_refresh()
 		return
-	var device := Pilot.joining_device(event, _controls)
-	if not _is_playing and device != Pilot.NO_DEVICE:
+	var device := Pilot.joining_device(event, _controls, not _is_playing)
+	if device != Pilot.NO_DEVICE and (not _is_playing or (null in _pilots and _seat_for_device(device) < 0)):
 		_consume_menu_press(event)
 	if device >= 0:
 		_pad_press_usec[device] = Time.get_ticks_usec()
@@ -170,21 +174,30 @@ func _check_menu_twin(device: int, control: JoyButton, accepted: bool) -> bool:
 
 
 func _move_at_start(event: InputEvent) -> bool:
+	if event is InputEventJoypadMotion:
+		var motion := event as InputEventJoypadMotion
+		if motion.axis not in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+			return false
+		_start_sticks[event.device] = true
+		return true
 	var direction := _help.start_direction(event)
 	if direction == Vector2i.ZERO:
 		return false
-	var twin := false
 	if event is InputEventJoypadButton:
-		twin = _check_menu_twin(event.device, (event as InputEventJoypadButton).button_index, true)
-	elif event is InputEventJoypadMotion:
-		twin = _check_menu_twin(event.device, START_STICK, true)
-	if not twin:
+		_move_start_pad(event.device, direction)
+	else:
 		_help.move_at_start(direction)
 	return true
 
 
+func _move_start_pad(device: int, direction: Vector2i) -> void:
+	if not _check_menu_twin(device, MOVE_BUTTONS[direction], true):
+		_help.move_at_start(direction)
+
+
 func _open_options(device: int) -> void:
 	_waiting_pads.clear()
+	_start_sticks.clear()
 	_options_paused_round = _is_playing and not get_tree().paused
 	if _is_playing:
 		get_tree().paused = true
@@ -221,6 +234,11 @@ func _process(_delta: float) -> void:
 		_frame_at = 0
 	if _mark.visible and Time.get_ticks_msec() >= _mark_until:
 		_mark.hide()
+	for device: int in _start_sticks:
+		var direction := _help.start_stick_direction(device)
+		if direction != Vector2i.ZERO:
+			_move_start_pad(device, direction)
+	_start_sticks.clear()
 	if _waiting_pads.is_empty():
 		return
 	var now := Time.get_ticks_usec()
@@ -541,6 +559,7 @@ func _start_match() -> void:
 		_refresh()
 		return
 	_waiting_pads.clear()
+	_start_sticks.clear()
 	_controls.hold_menu_axes(Input.get_connected_joypads())
 	_is_playing = true
 	_next_round()
@@ -574,6 +593,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	_pad_names.erase(device)
 	_pad_press_usec.erase(device)
 	_waiting_pads.erase(device)
+	_start_sticks.erase(device)
 	for control: JoyButton in _menu_pad_device.keys():
 		if _menu_pad_device[control] == device:
 			_menu_pad_device.erase(control)
@@ -587,6 +607,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 func _show_lobby() -> void:
 	_waiting_pads.clear()
+	_start_sticks.clear()
 	_is_playing = false
 	_start_notice = ""
 	_help.reset_start()

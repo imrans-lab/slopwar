@@ -18,6 +18,7 @@ const MENU_KEYBOARD := -1
 const NOT_DIGITAL := Vector2i(-2, -1)
 const FIXED_BUTTONS: Array[JoyButton] = [JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_F3, KEY_F4, KEY_F11]
+const ARROW_KEYS: Array[int] = [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
 const BUTTON_NAMES: Dictionary[int, String] = {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
 	JOY_BUTTON_LEFT_SHOULDER: "Left bumper", JOY_BUTTON_RIGHT_SHOULDER: "Right bumper",
@@ -93,6 +94,11 @@ func label(column: Column, action: Action) -> String:
 		if mapped != KEY_NONE:
 			name = OS.get_keycode_string(mapped)
 	return name.replace("Kp ", "Numpad ")
+
+
+func start_join_label(column: Column) -> String:
+	var key := label(column, Action.MISSILE)
+	return "Shift+" + key if code(column, Action.MISSILE) in ARROW_KEYS else key
 
 
 ## The gamepad control this event moves firmly, or NOTHING.

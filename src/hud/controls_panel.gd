@@ -139,6 +139,21 @@ func start_direction(event: InputEvent) -> Vector2i:
 	return Vector2i.ZERO if _is_resting(event) else _direction(event)
 
 
+## Sample both axes after the input batch, so a diagonal counts as one ignored push.
+func start_stick_direction(device: int) -> Vector2i:
+	var stick := Vector2(Input.get_joy_axis(device, JOY_AXIS_LEFT_X), Input.get_joy_axis(device, JOY_AXIS_LEFT_Y))
+	var amount := stick.abs()
+	var strongest := maxf(amount.x, amount.y)
+	if strongest < STICK_REST:
+		_left_sticks_pushed.erase(device)
+	if strongest <= Controls.FIRM_PRESS or _left_sticks_pushed.has(device):
+		return Vector2i.ZERO
+	_left_sticks_pushed[device] = true
+	if minf(amount.x, amount.y) >= STICK_REST:
+		return Vector2i.ZERO
+	return Vector2i(int(signf(stick.x)), 0) if amount.x > amount.y else Vector2i(0, int(signf(stick.y)))
+
+
 func move_at_start(direction: Vector2i) -> void:
 	if direction.y != 0:
 		_start_row = posmod(_start_row + direction.y, _start_rows)
@@ -337,8 +352,7 @@ func _show_start() -> void:
 		var cell := CHOSEN_CELL if i == _start_row else CELL
 		cells += cell % words[0] + cell % words[1]
 	var join_keys := "%s or %s" % [
-		_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
-		_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
+		_controls.start_join_label(Controls.Column.LEFT_KEYS), _controls.start_join_label(Controls.Column.RIGHT_KEYS)]
 	var hint := "D-pad, left stick or arrows: move or change\n"
 	hint += "A or %s: join      B: leave      Y: add computer\n" % join_keys
 	hint += "Start or Enter: play      Back or Tab: Options"

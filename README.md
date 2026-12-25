@@ -9,7 +9,8 @@ It is a new game. It uses no code, art or sound from any earlier Spacewar.
 
 Two players, one screen. On the start screen, use the D-pad, left stick or arrow keys to select
 a ship. Move left or right to leave it open or pick a robot level. Press **A** on a gamepad
-(or **E** or **numpad 9**) to take the selected open ship or the first open one. Press **B**
+(or **E** or **numpad 9**) to take the selected open ship or the first open one. If your missile
+key is an arrow, hold **Shift** with it to join. Press **B**
 on your gamepad to give up your seat. When both ships are filled, press **Start** or **Enter**
 to play.
 

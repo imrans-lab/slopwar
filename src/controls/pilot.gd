@@ -28,14 +28,17 @@ func _init(source: int, controls: Controls) -> void:
 
 
 ## The device that asks to join with this event, or NO_DEVICE. Gamepads always join with A,
-## and each side of the keyboard with its missile key.
-static func joining_device(event: InputEvent, controls: Controls) -> int:
+## and each side of the keyboard with its missile key. On the start screen, bare arrows navigate.
+static func joining_device(event: InputEvent, controls: Controls, start_screen: bool) -> int:
 	if not event.is_pressed() or event.is_echo():
 		return NO_DEVICE
 	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_A:
 		return event.device
 	if event is InputEventKey:
-		var key := (event as InputEventKey).physical_keycode as int
+		var key_event := event as InputEventKey
+		var key := key_event.physical_keycode as int
+		if start_screen and key in Controls.ARROW_KEYS and not key_event.shift_pressed:
+			return NO_DEVICE
 		if key == controls.code(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE):
 			return LEFT_KEYS
 		if key == controls.code(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE):
