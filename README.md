@@ -42,6 +42,10 @@ requires a second confirmation.
 - Thrust burns energy, and energy comes back slowly.
 - Time runs slower near the hole: ships, missiles, engines, reloading and recharging. Light does not care.
 - The alarm means a shield is below 16.
+- Each ship has its own voice for low shields and low energy. It recommends a jump if the ship's
+  current course would take it into the black hole.
+  Voices play for human pilots and work offline. Turn them off in Options under **Warning voices**.
+  The game saves this choice.
 
 ### Steam Controller
 

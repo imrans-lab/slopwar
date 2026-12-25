@@ -32,6 +32,9 @@ shader_parameter/disk_light = 0.42
 process_mode = 1
 script = ExtResource("1")
 
+[node name="WarningVoice" type="AudioStreamPlayer" parent="."]
+bus = &"Loud"
+
 [node name="Environment" type="WorldEnvironment" parent="."]
 environment = SubResource("env")
 

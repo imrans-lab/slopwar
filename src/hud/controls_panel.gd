@@ -4,12 +4,13 @@ extends PanelContainer
 
 signal level_changed(seat: int, level: RobotProfile.Level)
 signal agent_access_changed(enabled: bool)
+signal warning_voices_changed(enabled: bool)
 signal fullscreen_requested
 signal end_requested
 signal quit_requested
 signal closed(resume: bool)
 
-enum Row { ROBOT_A, ROBOT_B, AGENT, FULLSCREEN, CONTROLS, END, QUIT }
+enum Row { ROBOT_A, ROBOT_B, AGENT, VOICES, FULLSCREEN, CONTROLS, END, QUIT }
 
 const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -29,6 +30,7 @@ var _fullscreen := false
 var _agent_enabled := false
 var _agent_status := "Off"
 var _agent_saved := true
+var _warning_voices := true
 var _row := 0
 var _action := 0
 var _column := Controls.Column.GAMEPAD
@@ -46,7 +48,10 @@ func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool,
 	_levels = levels
 	_rows.assign([Row.ROBOT_A, Row.ROBOT_B])
 	if desktop:
-		_rows.append_array([Row.AGENT, Row.FULLSCREEN])
+		_rows.append(Row.AGENT)
+	_rows.append(Row.VOICES)
+	if desktop:
+		_rows.append(Row.FULLSCREEN)
 	_rows.append_array([Row.CONTROLS, Row.END])
 	if can_quit:
 		_rows.append(Row.QUIT)
@@ -58,10 +63,11 @@ func show_agent_access(enabled: bool, status: String) -> void:
 	_refresh()
 
 
-func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool) -> void:
+func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool, warning_voices: bool) -> void:
 	_pilots = pilots
 	_in_match = in_match
 	_fullscreen = fullscreen
+	_warning_voices = warning_voices
 	_refresh()
 
 
@@ -196,6 +202,8 @@ func _choose(step: int, confirm: bool) -> void:
 			level_changed.emit(seat, level)
 		Row.AGENT:
 			agent_access_changed.emit(not _agent_enabled)
+		Row.VOICES:
+			warning_voices_changed.emit(not _warning_voices)
 		Row.FULLSCREEN:
 			fullscreen_requested.emit()
 		Row.CONTROLS:
@@ -243,6 +251,7 @@ func _row_text(row: Row) -> PackedStringArray:
 		Row.ROBOT_A: return ["Ship A robot", "< %s >" % robot_level(0)]
 		Row.ROBOT_B: return ["Ship B robot", "< %s >" % robot_level(1)]
 		Row.AGENT: return ["Agent access", "< %s >" % (_agent_status if _agent_saved else _agent_status + ", not saved")]
+		Row.VOICES: return ["Warning voices", "< On >" if _warning_voices else "< Off >"]
 		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
 		Row.CONTROLS: return ["Controls", "Change bindings"]
 		Row.END: return ["End match" if _in_match else "Clear seats", ""]

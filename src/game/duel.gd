@@ -6,6 +6,14 @@ extends Node3D
 signal decided(winner: int)  ## 0 or 1, or -1 when both ships are lost.
 
 const LOUD: Array[String] = ["alarm", "explode", "horizon", "swallow"]  ## The music dips under these.
+const VOICES: Array[AudioStream] = [
+	preload("res://assets/voices/a_jump.ogg"),
+	preload("res://assets/voices/a_shields.ogg"),
+	preload("res://assets/voices/a_energy.ogg"),
+	preload("res://assets/voices/b_jump.ogg"),
+	preload("res://assets/voices/b_shields.ogg"),
+	preload("res://assets/voices/b_energy.ogg"),
+]
 
 var _rules := DuelRules.new()
 var _pilots: Array[Pilot] = []
@@ -15,11 +23,17 @@ var _shots: Array[Dictionary] = []
 var _hits: Array[Dictionary] = []
 var _time := 0.0
 var _log: SessionLog
+var _warnings := WarningVoices.new()
+var _voices_enabled := true
+var _speaking := WarningVoices.NONE
+var _first_alarms: Array[AudioStreamPlayer2D] = [null, null]
+var _alarm_started: Array[bool] = [false, false]
 
 @onready var _camera: Camera3D = $Camera
 @onready var _hole: ShaderMaterial = ($BlackHole as MeshInstance3D).material_override
 @onready var _ships: Array[Ship] = [$ShipA, $ShipB]
 @onready var _panels: Array[EnergyPanel] = [$HUD/PanelA, $HUD/PanelB]
+@onready var _speech: AudioStreamPlayer = $WarningVoice
 
 
 func _ready() -> void:
@@ -29,7 +43,7 @@ func _ready() -> void:
 		_rules.ships.append(state)
 		_shots.append({"beam": 0, "missile": 0})
 		_hits.append({"beam": 0, "missile": 0})
-		state.sounded.connect(func(label: String) -> void: _sound(label, ship.state.body.position))
+		state.sounded.connect(func(label: String) -> void: _sound(label, ship.state.body.position, i))
 		state.logged.connect(func(kind: String, fields: Dictionary) -> void:
 			fields["ship"] = ship.letter
 			if kind == "ship.shot":
@@ -109,6 +123,46 @@ func _physics_process(delta: float) -> void:
 		for ship in _rules.ships:
 			states.append(ship.log_state())
 		_log.checkpoint(states, ship_pools())
+	_update_warning_voices(delta)
+
+
+func set_warning_voices(enabled: bool) -> void:
+	_voices_enabled = enabled
+	if not enabled:
+		_speech.stop()
+		_warnings.clear_pending()
+
+
+func _update_warning_voices(delta: float) -> void:
+	var alarm_finished: Array[bool] = []
+	for i in _rules.ships.size():
+		if _rules.ships[i].shield >= WarningVoices.SHIELD_REARM:
+			_alarm_started[i] = false
+			_first_alarms[i] = null
+		alarm_finished.append(_alarm_started[i] and not is_instance_valid(_first_alarms[i]))
+	_warnings.observe(_rules.ships, _pilots, delta, _voices_enabled)
+	if not _voices_enabled:
+		return
+	if _speech.playing:
+		var pilot := _pilots[_voice_seat(_speaking)]
+		if pilot == null or pilot is ComputerPilot:
+			_speech.stop()
+	var may_interrupt := _speaking % WarningVoices.LABELS.size() != WarningVoices.Line.JUMP
+	var clip := _warnings.take(alarm_finished, may_interrupt, _speech.playing)
+	if clip == WarningVoices.NONE:
+		return
+	_speaking = clip
+	_speech.stop()
+	_speech.stream = VOICES[clip]
+	_speech.play()
+	_log.event("ship.voice_warning", {"ship": _ships[_voice_seat(clip)].letter,
+		"warning": WarningVoices.LABELS[clip % WarningVoices.LABELS.size()]})
+
+
+func _voice_seat(clip: int) -> int:
+	# Each ship has one block of clips. Drop the line's offset inside that block.
+	@warning_ignore("integer_division")
+	return clip / WarningVoices.LABELS.size()
 
 
 func elapsed_seconds() -> float:
@@ -161,7 +215,7 @@ func _explode(ship: Ship) -> void:
 
 
 ## Plays a sound from the side of the screen where it happens.
-func _sound(label: String, at: Vector2) -> void:
+func _sound(label: String, at: Vector2, seat: int = -1) -> void:
 	var player := AudioStreamPlayer2D.new()
 	player.stream = load("res://assets/generated/%s.wav" % label)
 	player.bus = &"Loud" if label.get_slice("_", 0) in LOUD else &"Effects"
@@ -170,3 +224,6 @@ func _sound(label: String, at: Vector2) -> void:
 	player.finished.connect(player.queue_free)
 	add_child(player)
 	player.play()
+	if seat >= 0 and label.begins_with("alarm_") and not _alarm_started[seat]:
+		_alarm_started[seat] = true
+		_first_alarms[seat] = player

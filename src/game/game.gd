@@ -12,6 +12,7 @@ const TWIN_WINDOW_USEC := 80_000
 var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
 var _settings := ConfigFile.new()
+var _warning_voices := true
 var _robot_levels: Array[RobotProfile.Level] = [RobotProfile.Level.NORMAL, RobotProfile.Level.NORMAL]
 var _score: Array[int] = [0, 0]
 var _match_round := 0
@@ -44,6 +45,7 @@ func _ready() -> void:
 	_log.start()
 	_controls.load_saved()
 	_load_robot_levels()
+	_warning_voices = _settings.get_value("audio", "warning_voices", true) != false
 	var screen := Vector2i.ZERO if DisplayServer.get_name() == "headless" else DisplayServer.screen_get_size()
 	_log.event("session.start", {"version": ProjectSettings.get_setting("application/config/version", ""),
 		"godot": Engine.get_version_info()["string"], "system": OS.get_name(),
@@ -58,6 +60,7 @@ func _ready() -> void:
 	var desktop := OS.has_feature("pc") and not OS.has_feature("web")
 	_help.setup(_controls, _robot_levels, desktop, not OS.has_feature("web") and not OS.has_feature("ios"))
 	_help.level_changed.connect(_set_robot_level)
+	_help.warning_voices_changed.connect(_set_warning_voices)
 	_help.closed.connect(_close_options)
 	_help.fullscreen_requested.connect(_toggle_fullscreen)
 	_help.end_requested.connect(_end_from_options)
@@ -249,6 +252,14 @@ func _set_agent_access(enabled: bool) -> void:
 	_apply_agent_access(enabled)
 	_settings.set_value("agent", "enabled", enabled)
 	_help.show_agent_save_status(_save_settings() == OK)
+	_refresh()
+
+
+func _set_warning_voices(enabled: bool) -> void:
+	_warning_voices = enabled
+	_duel.set_warning_voices(enabled)
+	_settings.set_value("audio", "warning_voices", enabled)
+	_save_settings()
 	_refresh()
 
 
@@ -463,6 +474,7 @@ func _replace_duel(reason: String = "lobby") -> void:
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
 	add_child(_duel)
+	_duel.set_warning_voices(_warning_voices)
 
 
 func _next_round() -> void:
@@ -495,7 +507,7 @@ func _refresh() -> void:
 	var paused := get_tree().paused
 	_title.visible = not _is_playing
 	_help.visible = _help.is_editing
-	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN)
+	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices)
 	_score_label.visible = _is_playing
 	_score_label.text = "%d  –  %d" % _score
 	_message.text = ""
