@@ -36,9 +36,9 @@ func _init(preset: Level = Level.NORMAL) -> void:
 	level = preset
 	match level:
 		Level.EASY:
-			aim_error = 0.16
+			aim_error = 0.25
 			danger_ticks = 48
-			fire_pause = Vector2i(120, 280)
+			fire_pause = Vector2i(240, 520)
 			jump_below = 0.0
 		Level.HARD:
 			aim_error = 0.03
