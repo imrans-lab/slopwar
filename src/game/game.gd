@@ -90,6 +90,9 @@ func _input(event: InputEvent) -> void:
 	if _controls.was_menu_press(event):
 		get_viewport().set_input_as_handled()
 		return
+	if not _is_playing and not _help.is_editing and event is not InputEventJoypadMotion \
+			and event.is_pressed() and not event.is_echo():
+		_resolve_start_sticks()
 	if _menu_pad_echo(event):
 		_consume_menu_press(event)
 		return
@@ -195,6 +198,14 @@ func _move_start_pad(device: int, direction: Vector2i) -> void:
 		_help.move_at_start(direction)
 
 
+func _resolve_start_sticks() -> void:
+	for device: int in _start_sticks:
+		var direction := _help.start_stick_direction(device)
+		if direction != Vector2i.ZERO:
+			_move_start_pad(device, direction)
+	_start_sticks.clear()
+
+
 func _open_options(device: int) -> void:
 	_waiting_pads.clear()
 	_start_sticks.clear()
@@ -234,11 +245,7 @@ func _process(_delta: float) -> void:
 		_frame_at = 0
 	if _mark.visible and Time.get_ticks_msec() >= _mark_until:
 		_mark.hide()
-	for device: int in _start_sticks:
-		var direction := _help.start_stick_direction(device)
-		if direction != Vector2i.ZERO:
-			_move_start_pad(device, direction)
-	_start_sticks.clear()
+	_resolve_start_sticks()
 	if _waiting_pads.is_empty():
 		return
 	var now := Time.get_ticks_usec()

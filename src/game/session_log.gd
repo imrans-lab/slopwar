@@ -116,7 +116,7 @@ func note_frame(elapsed_usec: int) -> void:
 	var process_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 	_mutex.lock()
 	_write("frame.stall", {"frame_ms": elapsed_usec / 1000.0, "physics_ms": physics_ms,
-		"process_ms": process_ms, "last_flush_ms": _last_flush_usec / 1000.0}, "WARN")
+		"process_ms": process_ms, "last_flush_ms": _last_flush_usec / 1000.0}, "WARN", false)
 	_mutex.unlock()
 
 
@@ -153,7 +153,7 @@ func _log_error(_function: String, file: String, line: int, code: String, ration
 	_mutex.unlock()
 
 
-func _write(kind: String, details: Dictionary, severity: String) -> void:
+func _write(kind: String, details: Dictionary, severity: String, flush_on_write: bool = true) -> void:
 	if _file == null or _writing:
 		return
 	_writing = true
@@ -164,9 +164,10 @@ func _write(kind: String, details: Dictionary, severity: String) -> void:
 		row.merge({"round": _round, "tick": _tick})
 	row.merge(details)
 	var written := _file.store_line(JSON.stringify(row, "", false, true))
-	var flush_started := Time.get_ticks_usec()
-	_file.flush()
-	_last_flush_usec = Time.get_ticks_usec() - flush_started
+	if flush_on_write:
+		var flush_started := Time.get_ticks_usec()
+		_file.flush()
+		_last_flush_usec = Time.get_ticks_usec() - flush_started
 	if not written or _file.get_error() != OK:
 		_file = null
 		_warn_unavailable.call_deferred()  # The warning must be outside the writer and its mutex.
