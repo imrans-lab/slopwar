@@ -28,6 +28,11 @@ func clear_pending() -> void:
 		seat.waiting.fill(-1.0)
 
 
+func rearm_jump(index: int) -> void:
+	_seats[index].armed[Line.JUMP] = true
+	_seats[index].waiting[Line.JUMP] = -1.0
+
+
 func observe(ships: Array[ShipState], pilots: Array[Pilot], delta: float, enabled: bool) -> void:
 	for i in ships.size():
 		var seat := _seats[i]

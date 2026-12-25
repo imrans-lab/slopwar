@@ -38,7 +38,7 @@ requires a second confirmation.
 - A hit with no shield left destroys you. So does touching the black hole.
 - Missiles cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.
 - Beams cost 1 energy and do 2 damage. Gravity does not touch them.
-- Hyperspace costs 8 energy and drops you somewhere else.
+- Hyperspace costs 8 energy and brings you out in orbit at a new position.
 - Thrust burns energy, and energy comes back slowly.
 - Time runs slower near the hole: ships, missiles, engines, reloading and recharging. Light does not care.
 - The alarm means a shield is below 16.

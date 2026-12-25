@@ -53,7 +53,8 @@ func _ready() -> void:
 			_log.event(kind, fields))
 		state.fired_missile.connect(_launch_missile.bind(ship))
 		state.left_hyperspace.connect(func() -> void:
-			ship.state.body.position = _rules.find_exit(_rules.opponent(i)))
+			_rules.leave_hyperspace(i)
+			_warnings.rearm_jump(i))
 
 
 ## Both ships start in matching circular orbits on opposite sides. The array is read live,

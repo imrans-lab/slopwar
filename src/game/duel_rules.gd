@@ -21,10 +21,10 @@ var _since_loss := 0.0
 
 func begin(round_seed: int) -> void:
 	dice.seed = round_seed
-	var speed := sqrt(Field.GRAVITY / START_DISTANCE)
 	for i in ships.size():
 		var side := Vector2.LEFT if i == 0 else Vector2.RIGHT
-		ships[i].launch(field, side * START_DISTANCE, side.orthogonal() * speed)
+		var at := side * START_DISTANCE
+		ships[i].launch(field, at, _orbit_velocity(at))
 
 
 func opponent(index: int) -> ShipState:
@@ -87,8 +87,20 @@ func resolve_missile(missile: MissileState) -> bool:
 	return is_spent
 
 
+func leave_hyperspace(seat: int) -> void:
+	var body := ships[seat].body
+	var at := _find_exit(opponent(seat))
+	var velocity := _orbit_velocity(at)
+	body.position = at
+	body.velocity = -velocity if velocity.dot(body.velocity) < 0.0 else velocity
+
+
+static func _orbit_velocity(at: Vector2) -> Vector2:
+	return at.orthogonal().normalized() * sqrt(Field.GRAVITY / at.length())
+
+
 ## A random spot in full view, clear of the hole and the enemy.
-func find_exit(enemy: ShipState) -> Vector2:
+func _find_exit(enemy: ShipState) -> Vector2:
 	while true:
 		var spot := Vector2(dice.randf_range(-15.0, 15.0), dice.randf_range(-7.5, 7.5))
 		if spot.length() > 7.0 and spot.distance_to(enemy.body.position) > 7.0:
