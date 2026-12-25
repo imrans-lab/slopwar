@@ -8,6 +8,7 @@ const SETTINGS_FILE := "user://settings.cfg"
 const AGENT_SERVER := "res://src/mcp/mcp_http.gd"
 const NEXT_ROUND_DELAY := 2.5
 const TWIN_WINDOW_USEC := 80_000
+const START_STICK := JOY_BUTTON_MAX  ## Both reports of a stick push share a key, even if their axes arrive out of order.
 
 var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
@@ -127,7 +128,7 @@ func _input(event: InputEvent) -> void:
 		_leave_start_seat(event.device)
 	elif OS.has_feature("pc") and _is_press(event, [KEY_F11], []):
 		_toggle_fullscreen()
-	elif not _is_playing and _help.move_at_start(event):
+	elif not _is_playing and _move_at_start(event):
 		_consume_menu_press(event)
 	elif (_controls.is_key_free(KEY_F12) and _is_press(event, [KEY_F12], [])) \
 			or (_controls.is_free(JOY_BUTTON_RIGHT_STICK) and _is_press(event, [], [JOY_BUTTON_RIGHT_STICK])):
@@ -149,19 +150,37 @@ func _menu_pad_echo(event: InputEvent) -> bool:
 	if event is not InputEventJoypadButton or not event.is_pressed():
 		return false
 	var button := (event as InputEventJoypadButton).button_index
-	var now := Time.get_ticks_usec()
-	var other := _menu_pad_device[button] if _menu_pad_device.has(button) else Pilot.NO_DEVICE
-	if other >= 0 and now - _menu_pad_usec[button] <= TWIN_WINDOW_USEC and _opposite_pads(event.device, other):
-		return true
 	var accepted := button in [JOY_BUTTON_START, JOY_BUTTON_BACK]
 	if _help.is_editing:
 		accepted = _help.accepts_pad(event.device)
 	elif not _is_playing:
 		accepted = accepted or button == JOY_BUTTON_Y or (button == JOY_BUTTON_B and _seat_for_device(event.device) >= 0)
+	return _check_menu_twin(event.device, button, accepted)
+
+
+func _check_menu_twin(device: int, control: JoyButton, accepted: bool) -> bool:
+	var now := Time.get_ticks_usec()
+	var other := _menu_pad_device[control] if _menu_pad_device.has(control) else Pilot.NO_DEVICE
+	if other >= 0 and now - _menu_pad_usec[control] <= TWIN_WINDOW_USEC and _opposite_pads(device, other):
+		return true
 	if accepted:
-		_menu_pad_device[button] = event.device
-		_menu_pad_usec[button] = now
+		_menu_pad_device[control] = device
+		_menu_pad_usec[control] = now
 	return false
+
+
+func _move_at_start(event: InputEvent) -> bool:
+	var direction := _help.start_direction(event)
+	if direction == Vector2i.ZERO:
+		return false
+	var twin := false
+	if event is InputEventJoypadButton:
+		twin = _check_menu_twin(event.device, (event as InputEventJoypadButton).button_index, true)
+	elif event is InputEventJoypadMotion:
+		twin = _check_menu_twin(event.device, START_STICK, true)
+	if not twin:
+		_help.move_at_start(direction)
+	return true
 
 
 func _open_options(device: int) -> void:
@@ -552,6 +571,10 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	_pad_names.erase(device)
 	_pad_press_usec.erase(device)
 	_waiting_pads.erase(device)
+	for control: JoyButton in _menu_pad_device.keys():
+		if _menu_pad_device[control] == device:
+			_menu_pad_device.erase(control)
+			_menu_pad_usec.erase(control)
 	var seat := _seat_for_device(device)
 	if seat >= 0:
 		_vacate(seat)

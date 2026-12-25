@@ -42,8 +42,8 @@ var _gamepad := -1
 var _bindings := false
 var _confirming := false
 var _is_waiting := false
-var _pushed_axes: Array[int] = []
-var _left_stick_pushed := false
+var _pushed_axes: Dictionary[Vector2i, bool] = {}
+var _left_sticks_pushed: Dictionary[int, bool] = {}
 
 @onready var _text: RichTextLabel = $Controls
 
@@ -89,7 +89,9 @@ func start_seat() -> int:
 
 func reset_start() -> void:
 	_start_row = 0
-	release_gamepad(_gamepad)
+	_gamepad = -1
+	_pushed_axes.clear()
+	_left_sticks_pushed.clear()
 
 
 func _robot(seat: int) -> ComputerPilot:
@@ -111,7 +113,7 @@ func open(gamepad: int) -> void:
 	_row = 0
 	_action = 0
 	_pushed_axes.clear()
-	_left_stick_pushed = false
+	_left_sticks_pushed.clear()
 	_column = Controls.Column.GAMEPAD if gamepad >= 0 else Controls.Column.LEFT_KEYS
 	_refresh()
 
@@ -123,25 +125,21 @@ func close() -> void:
 func release_gamepad(device: int) -> void:
 	if _gamepad == device:
 		_gamepad = -1
-		_pushed_axes.clear()
-		_left_stick_pushed = false
+	_left_sticks_pushed.erase(device)
+	for control: Vector2i in _pushed_axes.keys():
+		if control.x == device:
+			_pushed_axes.erase(control)
 
 
 func accepts_pad(device: int) -> bool:
 	return _gamepad < 0 or _gamepad == device
 
 
-func move_at_start(event: InputEvent) -> bool:
-	var from_gamepad := event is InputEventJoypadButton or event is InputEventJoypadMotion
-	if from_gamepad and not accepts_pad(event.device):
-		return false
-	if _is_resting(event):
-		return false
-	var direction := _direction(event)
-	if direction == Vector2i.ZERO:
-		return false
-	if from_gamepad and _gamepad < 0:
-		_gamepad = event.device
+func start_direction(event: InputEvent) -> Vector2i:
+	return Vector2i.ZERO if _is_resting(event) else _direction(event)
+
+
+func move_at_start(direction: Vector2i) -> void:
 	if direction.y != 0:
 		_start_row = posmod(_start_row + direction.y, _start_rows)
 	elif _start_row < _levels.size():
@@ -149,7 +147,6 @@ func move_at_start(event: InputEvent) -> bool:
 	else:
 		agent_access_changed.emit(not _agent_enabled)
 	_refresh()
-	return true
 
 
 func handle(event: InputEvent) -> void:
@@ -175,18 +172,19 @@ func _is_resting(event: InputEvent) -> bool:
 		return not event.is_pressed() or event.is_echo()
 	var motion := event as InputEventJoypadMotion
 	var left_stick := motion.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
+	var control := Vector2i(event.device, motion.axis)
 	if absf(motion.axis_value) < STICK_REST:
-		_pushed_axes.erase(motion.axis)
+		_pushed_axes.erase(control)
 		if left_stick and absf(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_X)) < STICK_REST \
 				and absf(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_Y)) < STICK_REST:
-			_left_stick_pushed = false
-	if absf(motion.axis_value) <= Controls.FIRM_PRESS or motion.axis in _pushed_axes:
+			_left_sticks_pushed.erase(event.device)
+	if absf(motion.axis_value) <= Controls.FIRM_PRESS or _pushed_axes.has(control):
 		return true
-	_pushed_axes.append(motion.axis)
+	_pushed_axes[control] = true
 	if not left_stick:
 		return false
-	var ignore := _left_stick_pushed and not _is_waiting
-	_left_stick_pushed = true
+	var ignore := _left_sticks_pushed.has(event.device) and not _is_waiting
+	_left_sticks_pushed[event.device] = true
 	return ignore
 
 
