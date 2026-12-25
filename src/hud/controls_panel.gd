@@ -154,7 +154,8 @@ func _take(event: InputEvent) -> void:
 
 
 func _navigate(event: InputEvent) -> void:
-	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) or _is_button(event, JOY_BUTTON_B):
+	if _is_key(event, KEY_ESCAPE) or _is_key(event, KEY_TAB) \
+			or _is_button(event, JOY_BUTTON_B) or _is_button(event, JOY_BUTTON_BACK):
 		if _confirming:
 			_confirming = false
 		elif _bindings:
@@ -270,9 +271,9 @@ func _refresh() -> void:
 		var words := _row_text(_rows[index])
 		var cell := CHOSEN_CELL if index == _row else CELL
 		cells += cell % words[0] + cell % words[1]
-	var hint := "D-pad, left stick or arrows: move or change      A or Enter: choose\nB or Esc: close      Start or P: resume"
+	var hint := "D-pad, left stick or arrows: move or change      A or Enter: choose\nB, Back or Esc: close      Start or P: resume"
 	if _confirming:
-		hint = "%s?  A or Enter: confirm      B or Esc: cancel" % _row_text(_rows[_row])[0]
+		hint = "%s?  A or Enter: confirm      B, Back or Esc: cancel" % _row_text(_rows[_row])[0]
 	_text.text = "[center]Options\n[table=2]%s[/table]\n%s[/center]" % [cells, hint]
 
 
@@ -284,7 +285,7 @@ func _show_bindings() -> void:
 			var chosen := row == _action and column == _column
 			var words := _controls.label(column as Controls.Column, row as Controls.Action)
 			cells += (CHOSEN_CELL if chosen else CELL) % ("Press it now" if chosen and _is_waiting else words)
-	var hint := "D-pad, left stick or arrows: move      A or Enter: change\nX or Delete: reset controls      B or Esc: back"
+	var hint := "D-pad, left stick or arrows: move      A or Enter: change\nX or Delete: reset controls      B, Back or Esc: back"
 	if _is_waiting:
 		hint = "Press the new control      Back or Esc: cancel"
 	_text.text = "[center]Controls\n[table=4]%s[/table]\n%s[/center]" % [cells, hint]

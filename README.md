@@ -26,7 +26,7 @@ starts when both ships have a player.
 
 Open **Options** from the lobby or during a match. Opening it during play pauses the match.
 Use the D-pad, left stick or arrow keys to move and change values. Press **A** or **Enter** to
-choose, and **B** or **Esc** to go back. Closing Options this way resumes a round that Options
+choose, and **B**, **Back** or **Esc** to go back. Closing Options this way resumes a round that Options
 paused. **Start** or **P** closes Options and resumes even if you paused first.
 
 Choose Easy, Normal, Hard or Extreme for each ship's robot. Open **Controls** to change the

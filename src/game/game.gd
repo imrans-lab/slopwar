@@ -507,6 +507,7 @@ func _refresh() -> void:
 	var paused := get_tree().paused
 	_title.visible = not _is_playing
 	_help.visible = _help.is_editing
+	_message.visible = not _help.is_editing
 	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices)
 	_score_label.visible = _is_playing
 	_score_label.text = "%d  –  %d" % _score

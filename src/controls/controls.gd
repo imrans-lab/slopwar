@@ -131,9 +131,11 @@ func was_menu_press(event: InputEvent) -> bool:
 	var control := _digital_control(event)
 	if not _menu_held.has(control):
 		return false
-	if not event.is_pressed():
-		_menu_held.erase(control)
-	return true
+	if event.is_echo():
+		return true
+	# A fresh press can follow a release missed while the window was out of focus.
+	_menu_held.erase(control)
+	return not event.is_pressed()
 
 
 func release_device(device: int) -> void:
