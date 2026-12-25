@@ -16,6 +16,7 @@ var _warning_voices := true
 var _robot_levels: Array[RobotProfile.Level] = [RobotProfile.Level.NORMAL, RobotProfile.Level.NORMAL]
 var _score: Array[int] = [0, 0]
 var _match_round := 0
+var _round_result_text := ""
 var _log := SessionLog.new()
 var _duel: Duel
 var _is_playing := false
@@ -137,7 +138,8 @@ func _menu_pad_echo(event: InputEvent) -> bool:
 	var other := _menu_pad_device[button] if _menu_pad_device.has(button) else Pilot.NO_DEVICE
 	if other >= 0 and now - _menu_pad_usec[button] <= TWIN_WINDOW_USEC and _opposite_pads(event.device, other):
 		return true
-	if (_help.is_editing and _help.accepts_pad(event.device)) or button in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
+	var accepted := _help.accepts_pad(event.device) if _help.is_editing else button in [JOY_BUTTON_START, JOY_BUTTON_BACK]
+	if accepted:
 		_menu_pad_device[button] = event.device
 		_menu_pad_usec[button] = now
 	return false
@@ -153,7 +155,7 @@ func _open_options(device: int) -> void:
 
 
 func _close_options(resume: bool) -> void:
-	_help.close()
+	_hide_options()
 	if (resume or _options_paused_round) and _is_playing and null not in _pilots:
 		get_tree().paused = false
 	_options_paused_round = false
@@ -161,9 +163,14 @@ func _close_options(resume: bool) -> void:
 
 
 func _end_from_options() -> void:
-	_help.close()
+	_hide_options()
 	_options_paused_round = false
 	_show_lobby()
+
+
+func _hide_options() -> void:
+	_controls.hold_menu_axes(Input.get_connected_joypads())
+	_help.close()
 
 
 func _process(_delta: float) -> void:
@@ -468,6 +475,7 @@ func _mark_shortcuts() -> Dictionary:
 
 
 func _replace_duel(reason: String = "lobby") -> void:
+	_round_result_text = ""
 	if _duel != null:
 		_duel.set_physics_process(false)
 		_duel.finish(reason)
@@ -495,8 +503,8 @@ func _on_decided(winner: int) -> void:
 	_round_report = _match_status()
 	var ships: Array[Dictionary] = _round_report["ships"]
 	_round_report["winner"] = _duel.add_verdict(ships)
+	_round_result_text = "Both ships lost" if winner < 0 else "%s wins the round" % NAMES[winner]
 	_refresh()
-	_message.text = "Both ships lost" if winner < 0 else "%s wins the round" % NAMES[winner]
 	var finished := _duel
 	await get_tree().create_timer(NEXT_ROUND_DELAY, false).timeout
 	if finished == _duel and _is_playing:  # Nobody left the match meanwhile.
@@ -511,7 +519,7 @@ func _refresh() -> void:
 	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices)
 	_score_label.visible = _is_playing
 	_score_label.text = "%d  –  %d" % _score
-	_message.text = ""
+	_message.text = _round_result_text
 	if not _is_playing or paused:
 		var lines: Array[String] = []
 		if paused:

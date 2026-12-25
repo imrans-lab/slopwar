@@ -33,6 +33,7 @@ const BUTTON_NAMES: Dictionary[int, String] = {
 
 var _codes: Array[PackedInt32Array] = _defaults()
 var _menu_held: Dictionary[Vector2i, bool] = {}
+var _menu_held_axes: Dictionary[Vector2i, bool] = {}
 
 
 static func _defaults() -> Array[PackedInt32Array]:
@@ -112,7 +113,14 @@ func strength(device: int, column: Column, action: Action) -> float:
 		return float(button_held(device, value as JoyButton))
 	# Both direction codes divide to the same axis, discarding the direction bit.
 	@warning_ignore("integer_division")
-	var amount := Input.get_joy_axis(device, (value - AXIS) / 2 as JoyAxis) * (1.0 if value % 2 == 1 else -1.0)
+	var axis := ((value - AXIS) / 2) as JoyAxis
+	var position := Input.get_joy_axis(device, axis)
+	var control := Vector2i(device, axis)
+	if _menu_held_axes.has(control):
+		if absf(position) <= STICK_DEAD_ZONE:
+			_menu_held_axes.erase(control)
+		return 0.0
+	var amount := position * (1.0 if value % 2 == 1 else -1.0)
 	return clampf(inverse_lerp(STICK_DEAD_ZONE, 1.0, amount), 0.0, 1.0)
 
 
@@ -126,8 +134,21 @@ func hold_menu_press(event: InputEvent) -> void:
 		_menu_held[control] = true
 
 
+func hold_menu_axes(devices: Array[int]) -> void:
+	_menu_held_axes.clear()
+	for device in devices:
+		for axis in JOY_AXIS_MAX:
+			if absf(Input.get_joy_axis(device, axis as JoyAxis)) > STICK_DEAD_ZONE:
+				_menu_held_axes[Vector2i(device, axis)] = true
+
+
 ## The gameplay poll and event routing both leave menu presses alone up to release.
 func was_menu_press(event: InputEvent) -> bool:
+	if event is InputEventJoypadMotion:
+		var motion := event as InputEventJoypadMotion
+		if absf(motion.axis_value) <= STICK_DEAD_ZONE:
+			_menu_held_axes.erase(Vector2i(event.device, motion.axis))
+		return false
 	var control := _digital_control(event)
 	if not _menu_held.has(control):
 		return false
@@ -142,6 +163,9 @@ func release_device(device: int) -> void:
 	for control: Vector2i in _menu_held.keys():
 		if control.x == device:
 			_menu_held.erase(control)
+	for control: Vector2i in _menu_held_axes.keys():
+		if control.x == device:
+			_menu_held_axes.erase(control)
 
 
 static func _digital_control(event: InputEvent) -> Vector2i:

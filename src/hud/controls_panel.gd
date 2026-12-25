@@ -39,6 +39,7 @@ var _bindings := false
 var _confirming := false
 var _is_waiting := false
 var _pushed_axes: Array[int] = []
+var _left_stick_pushed := false
 
 @onready var _text: RichTextLabel = $Controls
 
@@ -95,6 +96,7 @@ func open(gamepad: int) -> void:
 	_row = 0
 	_action = 0
 	_pushed_axes.clear()
+	_left_stick_pushed = false
 	_column = Controls.Column.GAMEPAD if gamepad >= 0 else Controls.Column.LEFT_KEYS
 	_refresh()
 
@@ -107,6 +109,7 @@ func release_gamepad(device: int) -> void:
 	if _gamepad == device:
 		_gamepad = -1
 		_pushed_axes.clear()
+		_left_stick_pushed = false
 
 
 func accepts_pad(device: int) -> bool:
@@ -135,12 +138,20 @@ func _is_resting(event: InputEvent) -> bool:
 	if event is not InputEventJoypadMotion:
 		return not event.is_pressed() or event.is_echo()
 	var motion := event as InputEventJoypadMotion
+	var left_stick := motion.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]
 	if absf(motion.axis_value) < STICK_REST:
 		_pushed_axes.erase(motion.axis)
+		if left_stick and absf(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_X)) < STICK_REST \
+				and absf(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_Y)) < STICK_REST:
+			_left_stick_pushed = false
 	if absf(motion.axis_value) <= Controls.FIRM_PRESS or motion.axis in _pushed_axes:
 		return true
 	_pushed_axes.append(motion.axis)
-	return false
+	if not left_stick:
+		return false
+	var ignore := _left_stick_pushed and not _is_waiting
+	_left_stick_pushed = true
+	return ignore
 
 
 func _take(event: InputEvent) -> void:
