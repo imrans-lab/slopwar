@@ -144,8 +144,9 @@ func _update_warning_voices(delta: float) -> void:
 	if not _voices_enabled:
 		return
 	if _speech.playing:
-		var pilot := _pilots[_voice_seat(_speaking)]
-		if pilot == null or pilot is ComputerPilot:
+		var seat := _voice_seat(_speaking)
+		var pilot := _pilots[seat]
+		if _rules.ships[seat].is_dead or pilot == null or pilot is ComputerPilot:
 			_speech.stop()
 	var may_interrupt := _speaking % WarningVoices.LABELS.size() != WarningVoices.Line.JUMP
 	var clip := _warnings.take(alarm_finished, may_interrupt, _speech.playing)

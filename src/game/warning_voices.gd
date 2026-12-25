@@ -10,7 +10,7 @@ const ENERGY_LOW := 12.0
 const ENERGY_REARM := 16.0
 const SAFE_SECONDS := 2.0
 const MAX_WAIT := 1.5
-const FORECAST_SECONDS := 2.0
+const FORECAST_SECONDS := 3.0
 const FORECAST_STEPS := 64
 const NONE := -1
 
