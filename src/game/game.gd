@@ -228,7 +228,7 @@ func _process(_delta: float) -> void:
 	var frame_at := Time.get_ticks_usec()
 	if _is_playing and not get_tree().paused:
 		if _frame_at != 0:
-			_log.note_frame(frame_at - _frame_at, frame_at)
+			_log.note_frame(frame_at - _frame_at)
 		_frame_at = frame_at
 	else:
 		_frame_at = 0
