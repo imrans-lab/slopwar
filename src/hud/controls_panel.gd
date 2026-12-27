@@ -123,13 +123,11 @@ func open(gamepad: int) -> void:
 
 func close() -> void:
 	is_editing = false
-	_sync_left_sticks()
 
 
 func release_gamepad(device: int) -> void:
 	if _gamepad == device:
 		_gamepad = -1
-		_sync_left_sticks()
 	_left_sticks_pushed.erase(device)
 	for control: Vector2i in _pushed_axes.keys():
 		if control.x == device:
@@ -188,10 +186,10 @@ func move_at_start(direction: Vector2i) -> void:
 
 
 func handle(event: InputEvent) -> void:
+	if _is_resting(event):
+		return
 	var from_gamepad := event is InputEventJoypadButton or event is InputEventJoypadMotion
 	if from_gamepad and not accepts_pad(event.device):
-		return
-	if _is_resting(event):
 		return
 	if from_gamepad and _gamepad < 0:
 		_gamepad = event.device
