@@ -7,12 +7,13 @@ signal start_ship_changed(seat: int, step: int)
 signal agent_access_changed(enabled: bool)
 signal warning_voices_changed(enabled: bool)
 signal course_line_changed(enabled: bool)
+signal copilot_permission_changed(seat: int, enabled: bool)
 signal fullscreen_requested
 signal end_requested
 signal quit_requested
 signal closed(resume: bool)
 
-enum Row { ROBOT_A, ROBOT_B, AGENT, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT }
+enum Row { ROBOT_A, ROBOT_B, AGENT, COPILOT_A, COPILOT_B, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT }
 
 const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -25,6 +26,7 @@ const STICK_REST := 0.3
 var is_editing := false
 var _controls: Controls
 var _levels: Array[RobotProfile.Level]
+var _copilots: Array[CoPilot]
 var _pilots: Array[Pilot] = []
 var _rows: Array[Row] = []
 var _in_match := false
@@ -50,12 +52,13 @@ var _left_sticks_pushed: Dictionary[int, bool] = {}
 @onready var _text: RichTextLabel = $Controls
 
 
-func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool, can_quit: bool) -> void:
+func setup(controls: Controls, levels: Array[RobotProfile.Level], copilots: Array[CoPilot], desktop: bool, can_quit: bool) -> void:
 	_controls = controls
 	_levels = levels
+	_copilots = copilots
 	_rows.assign([Row.ROBOT_A, Row.ROBOT_B])
 	if desktop:
-		_rows.append(Row.AGENT)
+		_rows.append_array([Row.AGENT, Row.COPILOT_A, Row.COPILOT_B])
 	_start_rows = _rows.size()
 	_rows.append_array([Row.VOICES, Row.COURSE_LINE])
 	if desktop:
@@ -181,7 +184,7 @@ func move_at_start(direction: Vector2i) -> void:
 	elif _start_row < _levels.size():
 		start_ship_changed.emit(_start_row, direction.x)
 	else:
-		agent_access_changed.emit(not _agent_enabled)
+		_choose(_rows[_start_row], direction.x, false)
 	_refresh()
 
 
@@ -259,7 +262,7 @@ func _navigate(event: InputEvent) -> void:
 	elif direction.y != 0:
 		_row = posmod(_row + direction.y, _rows.size())
 	else:
-		_choose(direction.x, confirm)
+		_choose(_rows[_row], direction.x, confirm)
 
 
 func _move_bindings(event: InputEvent, direction: Vector2i, confirm: bool) -> void:
@@ -273,18 +276,21 @@ func _move_bindings(event: InputEvent, direction: Vector2i, confirm: bool) -> vo
 		_is_waiting = true
 
 
-func _choose(step: int, confirm: bool) -> void:
+func _choose(row: Row, step: int, confirm: bool) -> void:
 	if step == 0 and not confirm:
 		return
-	match _rows[_row]:
+	match row:
 		Row.ROBOT_A, Row.ROBOT_B:
-			var seat := _row
+			var seat := int(row) - Row.ROBOT_A
 			var robot := _robot(seat)
 			var level := robot.profile.level if robot != null else _levels[seat]
 			level = posmod(level + (-1 if step < 0 else 1), RobotProfile.NAMES.size()) as RobotProfile.Level
 			level_changed.emit(seat, level)
 		Row.AGENT:
 			agent_access_changed.emit(not _agent_enabled)
+		Row.COPILOT_A, Row.COPILOT_B:
+			var seat := int(row) - Row.COPILOT_A
+			copilot_permission_changed.emit(seat, not _copilots[seat].allowed)
 		Row.VOICES:
 			warning_voices_changed.emit(not _warning_voices)
 		Row.COURSE_LINE:
@@ -342,6 +348,9 @@ func _row_text(row: Row) -> PackedStringArray:
 			if not _agent_saved:
 				status += ", not saved"
 			return ["Agent access", "< %s >" % status]
+		Row.COPILOT_A, Row.COPILOT_B:
+			var seat := int(row) - Row.COPILOT_A
+			return ["Co-pilot %s" % "AB"[seat], "< On >" if _copilots[seat].allowed else "< Off >"]
 		Row.VOICES: return ["Warning voices", "< On >" if _warning_voices else "< Off >"]
 		Row.COURSE_LINE: return ["Course line", "< On >" if _course_line else "< Off >"]
 		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
@@ -373,7 +382,7 @@ func _refresh() -> void:
 func _show_start() -> void:
 	var cells := ""
 	for i in _start_rows:
-		var words := _row_text(Row.AGENT) if i == _levels.size() else _start_ship(i)
+		var words := _start_ship(i) if i < _levels.size() else _row_text(_rows[i])
 		var cell := CHOSEN_CELL if i == _start_row else CELL
 		cells += cell % words[0] + cell % words[1]
 	var join_keys := "%s or %s" % [

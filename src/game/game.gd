@@ -14,6 +14,7 @@ const MOVE_BUTTONS: Dictionary[Vector2i, JoyButton] = {
 }
 
 var _pilots: Array[Pilot] = [null, null]
+var _copilots: Array[CoPilot] = [CoPilot.new(), CoPilot.new()]
 var _controls := Controls.new()
 var _settings := ConfigFile.new()
 var _warning_voices := true
@@ -66,11 +67,12 @@ func _ready() -> void:
 		_on_joy_connection_changed(device, true)
 	_controls.changed.connect(_record_controls)
 	var desktop := OS.has_feature("pc") and not OS.has_feature("web")
-	_help.setup(_controls, _robot_levels, desktop, not OS.has_feature("web") and not OS.has_feature("ios"))
+	_help.setup(_controls, _robot_levels, _copilots, desktop, not OS.has_feature("web") and not OS.has_feature("ios"))
 	_help.level_changed.connect(_set_robot_level)
 	_help.start_ship_changed.connect(_change_start_ship)
 	_help.warning_voices_changed.connect(_set_warning_voices)
 	_help.course_line_changed.connect(_set_course_line)
+	_help.copilot_permission_changed.connect(_set_copilot_permission)
 	_help.closed.connect(_close_options)
 	_help.fullscreen_requested.connect(_toggle_fullscreen)
 	_help.end_requested.connect(_end_from_options)
@@ -429,6 +431,8 @@ func _stop_agent() -> void:
 		get_tree().process_frame.disconnect(Callable(_agent, "poll"))
 		_agent.call("stop")
 		_agent = null
+		for seat in _copilots.size():
+			_clear_copilot(seat)
 
 
 func _log_agent_request(method: String, status: int, reason: String) -> void:
@@ -439,10 +443,54 @@ func _agent_tool(tool: String, arguments: Dictionary) -> Dictionary:
 	match tool:
 		"match_status": return _match_status()
 		"set_robot": return _set_agent_robot(arguments)
+		"set_copilot": return _set_agent_copilot(arguments)
 		"round_result": return _round_report
 		"round_reported":
 			if is_same(_round_report, arguments): _round_report = {}
 	return {}
+
+
+func _copilot_eligible(seat: int) -> bool:
+	var pilot := _pilots[seat]
+	return _is_playing and _agent != null and _copilots[seat].allowed and pilot != null \
+		and not pilot is ComputerPilot and _pilots[1 - seat] is ComputerPilot
+
+
+func _clear_copilot(seat: int) -> void:
+	var copilot := _copilots[seat]
+	if copilot.active:
+		copilot.clear_orders()
+		_log.event("copilot.orders_cleared", {"ship": "ab"[seat]})
+
+
+func _set_copilot_permission(seat: int, enabled: bool) -> void:
+	var before := _copilots[seat].allowed
+	_copilots[seat].allowed = enabled
+	_log_setting("Co-pilot " + "AB"[seat], before, enabled)
+	_refresh()
+
+
+func _set_agent_copilot(arguments: Dictionary) -> Dictionary:
+	var letter: Variant = arguments.get("ship")
+	if not letter is String or letter not in ["a", "b"]:
+		return {"error": "ship must be a or b"}
+	var seat := 0 if letter == "a" else 1
+	if _help.is_editing:
+		return {"error": "A person has Options open. Try again soon."}
+	if not _copilot_eligible(seat):
+		return {"error": "The ship needs a human pilot with Co-pilot permission and a robot opponent"}
+	var copilot := _copilots[seat]
+	var before := copilot.status()
+	var changes := arguments.duplicate()
+	changes.erase("ship")
+	var problem := copilot.configure(changes)
+	if not problem.is_empty():
+		return {"error": problem}
+	var after := copilot.status()
+	if after != before:
+		_log.event("copilot.orders", {"ship": letter, "old": before, "new": after})
+	_duel.refresh_copilots()
+	return after.merged({"ship": letter})
 
 
 func _set_agent_robot(arguments: Dictionary) -> Dictionary:
@@ -491,6 +539,7 @@ func _match_status() -> Dictionary:
 		var pilot := _pilots[i]
 		var robot := pilot as ComputerPilot
 		ships[i]["pilot"] = "empty" if pilot == null else ("robot" if robot != null else "person")
+		ships[i]["copilot"] = _copilots[i].status()
 		if robot != null:
 			ships[i]["robot_level"] = RobotProfile.NAMES[robot.profile.level]
 			ships[i]["robot_dials"] = robot.profile.dials()
@@ -672,7 +721,7 @@ func _next_round() -> void:
 		if robot != null:
 			_pilots[i] = _new_robot(i, robot.profile)
 	_duel.decided.connect(_on_decided)
-	_duel.begin(_pilots, _log, randi())
+	_duel.begin(_pilots, _log, randi(), _copilots)
 	_refresh()
 
 
@@ -691,6 +740,11 @@ func _on_decided(winner: int) -> void:
 
 
 func _refresh() -> void:
+	for seat in _copilots.size():
+		if not _copilot_eligible(seat):
+			_clear_copilot(seat)
+	if _is_playing:
+		_duel.refresh_copilots()
 	var paused := get_tree().paused
 	_title.visible = not _is_playing
 	_help.visible = _help.is_editing or not _is_playing

@@ -17,6 +17,7 @@ const VOICES: Array[AudioStream] = [
 
 var _rules := DuelRules.new()
 var _pilots: Array[Pilot] = []
+var _copilots: Array[CoPilot] = []
 var _missile_views: Dictionary[MissileState, Missile] = {}
 var _blasts: Array[Explosion] = []
 var _shots: Array[Dictionary] = []
@@ -63,8 +64,9 @@ func _ready() -> void:
 
 ## Both ships start in matching circular orbits on opposite sides. The array is read live,
 ## so a player can change controllers during a round.
-func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int) -> void:
+func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int, copilots: Array[CoPilot] = []) -> void:
 	_pilots = pilots
+	_copilots = copilots
 	_log = session_log
 	_rules.begin(round_seed)
 	var starting: Array[Dictionary] = []
@@ -105,9 +107,13 @@ func _physics_process(delta: float) -> void:
 		var ship := _rules.ships[i]
 		if not ship.check_flight():
 			continue
-		var orders := _pilots[i].read(ship, _rules.opponent(i), _rules.missiles)
+		var opponent := _rules.opponent(i)
+		var orders := _pilots[i].read(ship, opponent, _rules.missiles)
+		var copilot := _active_copilot(i)
+		if copilot != null:
+			copilot.balance(orders, ship)
+		ship.fly(orders, delta, copilot, opponent)
 		_log.capture_orders(ship.letter, orders)
-		ship.fly(orders, delta)
 	_rules.bump(_log_bump)
 	_rules.land_beams()
 	_update_missiles(delta)
@@ -120,6 +126,7 @@ func _physics_process(delta: float) -> void:
 		_ships[i].show_now(_rules.opponent(i), delta)
 		var ship := _rules.ships[i]
 		_panels[i].show_ship(ship, _rules.field.well.rate(ship.body.position), _time)
+	refresh_copilots()
 	if _rules.judge(delta):
 		_log.event("round.decided", {"winner": _rules.winner_label()})
 		decided.emit(_rules.winner)
@@ -129,6 +136,17 @@ func _physics_process(delta: float) -> void:
 			states.append(ship.log_state())
 		_log.checkpoint(states, ship_pools())
 	_update_warning_voices(delta, _update_courses())
+
+
+func refresh_copilots() -> void:
+	for i in _panels.size():
+		_panels[i].show_copilot(_active_copilot(i) != null and not _rules.ships[i].is_dead)
+
+
+func _active_copilot(seat: int) -> CoPilot:
+	if _copilots.is_empty() or not _copilots[seat].active:
+		return null
+	return _copilots[seat]
 
 
 func set_course_line(enabled: bool) -> void:

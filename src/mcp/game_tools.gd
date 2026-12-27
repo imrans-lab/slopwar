@@ -3,6 +3,7 @@ extends RefCounted
 
 const STATUS := "match_status"
 const SET_ROBOT := "set_robot"
+const SET_COPILOT := "set_copilot"
 const WAIT := "wait_for_round_end"
 const SHIPS: Array[String] = ["a", "b"]
 const REQUIRED_SHIP: Array[String] = ["ship"]
@@ -29,6 +30,17 @@ static var catalog: Array[Dictionary] = [{
 			"shield_goal": _number("shield_goal", "How far to refill the shield, in shield units."),
 			"jump_below": _number("jump_below", "Below this many shield units, jumps away from incoming missiles. Zero disables this."),
 			"dodge": {"type": "boolean", "description": "Use thrust to sidestep incoming missiles."}}}}},
+}, {
+	"name": SET_COPILOT,
+	"description": "Set standing orders for a human ship whose player enabled Co-pilot against a robot. "
+		+ "Only supplied fields change. The player controls steering, jumping and their own triggers.",
+	"inputSchema": {"type": "object", "required": REQUIRED_SHIP, "additionalProperties": false, "properties": {
+		"ship": {"type": "string", "enum": SHIPS},
+		"shield_goal": _number("shield_goal", "Shield target for automatic energy transfers."),
+		"energy_reserve": _number("energy_reserve", "Energy to keep in reserve. Assisted shots always leave enough energy to jump."),
+		"missile": {"type": "string", "enum": CoPilot.FIRE_MODES},
+		"beam": {"type": "string", "enum": CoPilot.FIRE_MODES},
+	}},
 }, {
 	"name": WAIT,
 	"description": "Wait up to 45 seconds for the round verdict. Call again if it returns still playing. "

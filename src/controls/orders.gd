@@ -8,3 +8,4 @@ var missile := false
 var beam := false
 var hyperspace := false
 var transfer := 0  ## 1 moves energy into the shield, -1 moves shield into energy.
+var manual_transfer := false  ## Holding both transfer controls is also a manual choice.

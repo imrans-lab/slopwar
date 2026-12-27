@@ -7,6 +7,7 @@ extends Control
 var _ship: ShipState
 var _note := ""
 var _blink := 0.0
+var _assisted := false
 
 
 ## `rate` is how fast the ship's time runs, and `now` drives the blinking.
@@ -22,11 +23,18 @@ func show_ship(ship: ShipState, rate: float, now: float) -> void:
 	queue_redraw()
 
 
+func show_copilot(active: bool) -> void:
+	if _assisted != active:
+		_assisted = active
+		queue_redraw()
+
+
 func _draw() -> void:
 	if _ship == null:
 		return
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(0, 24), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tint)
+	var heading := title + " · Co-pilot" if _assisted else title
+	draw_string(font, Vector2(0, 24), heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tint)
 	draw_string(font, Vector2(130, 24), _note, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 130, 22, Color(tint, 0.8))
 	var low := _ship.shield < ShipState.LOW_SHIELD
 	var alarm := low and fmod(_blink, 0.6) < 0.3

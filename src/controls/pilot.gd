@@ -57,7 +57,10 @@ func read(_me: ShipState, _enemy: ShipState, _missiles: Array[MissileState]) -> 
 	orders.missile = _held_after_join(Controls.Action.MISSILE)
 	orders.beam = _held_after_join(Controls.Action.BEAM)
 	orders.hyperspace = _held_after_join(Controls.Action.HYPERSPACE)
-	orders.transfer = int(_held(Controls.Action.TO_SHIELD)) - int(_held(Controls.Action.TO_ENERGY))
+	var to_shield := _held(Controls.Action.TO_SHIELD)
+	var to_energy := _held(Controls.Action.TO_ENERGY)
+	orders.transfer = int(to_shield) - int(to_energy)
+	orders.manual_transfer = to_shield or to_energy
 	return orders
 
 

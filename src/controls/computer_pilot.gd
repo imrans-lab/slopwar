@@ -6,9 +6,8 @@ extends Pilot
 
 signal plan_changed(plan: String)
 
-const LOOK := 1.0 / 15.0  ## Seconds between the points of a predicted path.
+const LOOK := FlightAssist.LOOK  ## Seconds between the points of a predicted path.
 const DANGER_LOOKS := 45  ## 3 seconds of coasting.
-const AIM_LOOKS := 60  ## 4 seconds of missile flight.
 const DODGE_LOOKS := 8
 const LAST_CHANCE := 3.6  ## This close, only hyperspace is quick enough.
 const LAST_CHANCE_TICKS := 6
@@ -17,7 +16,6 @@ const AIM_TRIES := 30
 const AIM_ERROR := 0.05
 const CLOSING_SPEED := 3.0
 const CRUISE_ENERGY := 20.0  ## Below this it saves energy instead of chasing.
-const REFILL_BELOW := 14.0
 
 var round_seed: int
 var profile: RobotProfile
@@ -107,16 +105,7 @@ func _steer(orders: Orders, me: ShipState, heading: float) -> void:
 func _choose_transfer(me: ShipState) -> int:
 	if _climb != Vector2.ZERO and me.energy < ShipState.JUMP_COST and me.shield > 4.0:
 		return -1  # A shield is no use inside the hole.
-	var reserve := profile.energy_reserve
-	var goal := profile.shield_goal
-	if me.shield < REFILL_BELOW and me.shield < goal and me.energy > reserve + 6.0:
-		_transfer = 1
-	elif me.energy < reserve and me.shield > goal + 4.0:
-		_transfer = -1
-	elif _transfer == 1 and (me.shield > goal or me.energy < reserve):
-		_transfer = 0
-	elif _transfer == -1 and (me.shield < goal or me.energy > reserve + 6.0):
-		_transfer = 0
+	_transfer = FlightAssist.transfer(me, profile.shield_goal, profile.energy_reserve, _transfer)
 	return _transfer
 
 
@@ -162,8 +151,7 @@ func _sidestep(me: ShipState, threat: MissileState) -> Vector2:
 ## Beams on a clear line, missiles bent around the hole otherwise.
 func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 	var gap := enemy.body.position - me.body.position
-	var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, me.body.position, enemy.body.position)
-	var is_clear := nearest.length() > Field.HORIZON * 1.1
+	var is_clear := FlightAssist.beam_path_clear(me, enemy)
 	var beam := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.BEAM
 	var missile := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.MISSILE
 	if missile:
@@ -197,18 +185,11 @@ func _search_lead(me: ShipState, enemy: ShipState) -> void:
 	@warning_ignore("integer_division")
 	var turn := (_try + 1) / 2 * (1 if _try % 2 == 0 else -1)
 	var heading := _lead + turn * AIM_STEP
-	var shot := MissileState.launched_from(me, Vector2.from_angle(heading))
-	var prey := GravityWell.Body.new(enemy.body.position, enemy.body.velocity)
-	for look in AIM_LOOKS:
-		me.field.move(shot, LOOK)
-		me.field.move(prey, LOOK)
-		if shot.position.distance_to(prey.position) < DuelRules.HIT_RADIUS:
-			_lead = heading
-			_has_lead = true
-			_try = 0
-			return
-		if me.field.is_captured(shot.position):
-			break
+	if FlightAssist.missile_would_hit(me, enemy, Vector2.from_angle(heading)):
+		_lead = heading
+		_has_lead = true
+		_try = 0
+		return
 	_try += 1
 	if _try > AIM_TRIES:
 		_try = 0

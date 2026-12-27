@@ -84,6 +84,13 @@ claude mcp add --transport http slopwar http://127.0.0.1:19620/mcp
 codex mcp add slopwar --url http://127.0.0.1:19620/mcp
 ```
 
+When you play against a robot, enable **Co-pilot A** or **Co-pilot B** on the start screen or in
+Options for the ship you fly. Agent access must be on. An agent can then use `set_copilot` to
+set a shield goal and an energy reserve, and set each weapon to `hold` or `when_likely_hit`.
+The energy panel shows when standing orders are active. Your transfer buttons override the
+co-pilot, your weapon triggers take priority, and you steer and jump. Permissions last until
+you close the game.
+
 ## Build
 
 Ship models, sound effects and the Steam helper library are built from source and are not in git.

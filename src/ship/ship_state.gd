@@ -93,7 +93,7 @@ func check_flight() -> bool:
 	return true
 
 
-func fly(orders: Orders, delta: float) -> void:
+func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipState = null) -> void:
 	var own := delta * (1.0 if jump.is_away() else field.well.rate(body.position))
 	beam_left -= delta
 	bubble_left -= delta
@@ -122,18 +122,40 @@ func fly(orders: Orders, delta: float) -> void:
 		energy -= THRUST_COST * own
 		body.velocity += nose() * THRUST * own
 	if orders.missile and is_missile_ready():
-		energy -= SHOT_COST
-		_missile_at = body.clock + MISSILE_RELOAD
-		fired_missile.emit()
-		sounded.emit("missile")
-		logged.emit("ship.shot", {"weapon": "missile"})
+		_fire_missile(false)
 	if orders.beam and is_beam_ready():
-		energy -= SHOT_COST
-		_beam_at = body.clock + BEAM_RELOAD
-		beam_left = BEAM_TIME
-		_beam_landed = false
-		sounded.emit("beam")
-		logged.emit("ship.shot", {"weapon": "beam"})
+		_fire_beam(false)
+	# Respect manual shots before checking how much energy is left for assisted weapons.
+	if copilot != null and target != null and target.is_here():
+		if not orders.missile and copilot.wants_missile(self, target):
+			_fire_missile(true)
+			orders.missile = true
+		if not orders.beam and copilot.wants_beam(self, target):
+			_fire_beam(true)
+			orders.beam = true
+
+
+func _fire_missile(assisted: bool) -> void:
+	energy -= SHOT_COST
+	_missile_at = body.clock + MISSILE_RELOAD
+	fired_missile.emit()
+	_shot("missile", assisted)
+
+
+func _fire_beam(assisted: bool) -> void:
+	energy -= SHOT_COST
+	_beam_at = body.clock + BEAM_RELOAD
+	beam_left = BEAM_TIME
+	_beam_landed = false
+	_shot("beam", assisted)
+
+
+func _shot(weapon: String, assisted: bool) -> void:
+	sounded.emit(weapon)
+	var fields := {"weapon": weapon}
+	if assisted:
+		fields["source"] = "co-pilot"
+	logged.emit("ship.shot", fields)
 
 
 func is_missile_ready() -> bool:
@@ -229,6 +251,10 @@ func _beam_hit(start: Vector2, far: Vector2, target: ShipState) -> float:
 func beam_hits(target: ShipState) -> bool:
 	if is_dead or beam_left <= 0.0 or _beam_landed or not target.is_here():
 		return false
+	return beam_would_hit(target)
+
+
+func beam_would_hit(target: ShipState) -> bool:
 	var start := body.position + nose() * NOSE
 	if beam_starts_inside_horizon(start):
 		return false
