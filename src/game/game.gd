@@ -117,8 +117,14 @@ func _input(event: InputEvent) -> void:
 		_consume_menu_press(event)
 		if _is_playing and null not in _pilots:
 			get_tree().paused = not get_tree().paused
+			if not get_tree().paused:
+				_reset_torpedo_inputs()
 			_refresh()
 		return
+	if _is_playing and not get_tree().paused:
+		for pilot in _pilots:
+			if pilot != null and pilot.device != Pilot.COMPUTER:
+				pilot.note_torpedo_input(event)
 	var device := Pilot.joining_device(event, _controls, not _is_playing)
 	if device != Pilot.NO_DEVICE and (not _is_playing or (null in _pilots and _seat_for_device(device) < 0)):
 		_consume_menu_press(event)
@@ -224,6 +230,7 @@ func _open_options(device: int) -> void:
 func _close_options(resume: bool) -> void:
 	_hide_options()
 	if (resume or _options_paused_round) and _is_playing and null not in _pilots:
+		_reset_torpedo_inputs()
 		get_tree().paused = false
 	_options_paused_round = false
 	_refresh()
@@ -614,6 +621,7 @@ func _fill(seat: int, pilot: Pilot) -> void:
 	if null not in _pilots:
 		_waiting_pads.clear()
 		if _is_playing:
+			_reset_torpedo_inputs()
 			get_tree().paused = false
 	_refresh()
 
@@ -716,6 +724,7 @@ func _replace_duel(reason: String = "lobby") -> void:
 func _next_round() -> void:
 	_match_round += 1
 	_replace_duel("next_round")
+	_reset_torpedo_inputs()
 	for i in _pilots.size():
 		_copilots[i].begin_round()
 		var robot := _pilots[i] as ComputerPilot
@@ -724,6 +733,12 @@ func _next_round() -> void:
 	_duel.decided.connect(_on_decided)
 	_duel.begin(_pilots, _log, randi(), _copilots)
 	_refresh()
+
+
+func _reset_torpedo_inputs() -> void:
+	for pilot in _pilots:
+		if pilot != null and pilot.device != Pilot.COMPUTER:
+			pilot.reset_torpedo_input()
 
 
 func _on_decided(winner: int) -> void:

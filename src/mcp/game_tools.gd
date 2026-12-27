@@ -22,7 +22,7 @@ static var catalog: Array[Dictionary] = [{
 		"dials": {"type": "object", "additionalProperties": false, "properties": {
 			"weapon": {"type": "string", "enum": RobotProfile.WEAPONS, "description": "Which weapons the robot can fire."},
 			"fire_pause": {"type": "array", "minItems": 2, "maxItems": 2,
-				"description": "Shortest and longest wait between shots, in ticks. There are 120 ticks per second.",
+				"description": "Shortest and longest wait after a beam or a torpedo burst, in ticks (120 per second).",
 				"items": {"type": "integer", "minimum": RobotProfile.MIN_PAUSE, "maximum": RobotProfile.MAX_PAUSE}},
 			"distance": _number("distance", "Stops closing in at this distance from the enemy, in field units."),
 			"hole_margin": _number("hole_margin", "Climbs away if it would coast this close to the hole's centre, in field units."),

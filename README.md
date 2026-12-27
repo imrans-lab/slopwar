@@ -40,7 +40,9 @@ Use **End match** or **Clear seats** to return to an empty lobby. Ending a match
 requires a second confirmation.
 
 - A hit with no shield left destroys you. So does touching the black hole.
-- Torpedoes cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.
+- Tap once for one torpedo. Each costs 0.5 energy and does 2 damage. The eight marks beside each
+  ship's bars show the rack. It refills two seconds after the last shot, on the ship's clock.
+  Torpedoes leave along the nose, gravity bends them, and they can hit you too.
 - Beams cost 1 energy and do 2 damage. Gravity does not touch them.
 - Hyperspace costs 8 energy and brings you out in orbit at a new position.
 - Thrust burns energy, and energy comes back slowly.
@@ -71,6 +73,8 @@ to your bug report. The logs are in `logs/sessions` in the game's data folder:
 | macOS | `~/Library/Application Support/Godot/app_userdata/Slopwar` |
 
 The newest 20 sessions are kept, up to about 100 MB. Each line is one event in JSON.
+For gameplay replays, use the build that recorded the log. The session's `order_fields` header
+includes `torpedo_presses` in builds with the eight-shot rack. Earlier logs use the earlier firing rules.
 
 ### Agent access
 

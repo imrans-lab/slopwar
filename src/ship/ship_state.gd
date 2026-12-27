@@ -18,9 +18,12 @@ const TRANSFER := 10.0  ## Units moved per second.
 const TURN_RATE := 3.2  ## Radians per second.
 const THRUST := 4.0
 const THRUST_COST := 2.0  ## Energy per second.
-const SHOT_COST := 1.0
+const BEAM_COST := 1.0
 const JUMP_COST := 8.0
-const TORPEDO_RELOAD := 0.4
+const TORPEDO_COST := 0.5
+const TORPEDO_RACK := 8
+const TORPEDO_RELOAD := 2.0
+const TORPEDO_SPACING := 0.15  ## Ship's time between an agent's presses.
 const BEAM_RELOAD := 1.0
 const BEAM_DAMAGE := 2.0
 const BEAM_TIME := 0.5  ## Distant time, because light is not slowed.
@@ -42,8 +45,11 @@ var is_falling := false
 var lost_to := ""
 var jump := JumpState.new()
 var thrusting := false
+var torpedoes := TORPEDO_RACK
 var _jump_held := false
-var _torpedo_at := 0.5
+var _torpedo_held := false
+var _torpedo_reload_at := 0.0
+var _assisted_torpedo_at := 0.0
 var _beam_at := 0.0
 var _alarm_at := 0.0
 var _alarms_left := 0  ## A few alarms per scare, so nobody learns to ignore them.
@@ -80,7 +86,7 @@ func is_moving() -> bool:
 func log_state() -> Array:
 	return [body.position.x, body.position.y, body.velocity.x, body.velocity.y, body.clock,
 		facing, shield, energy, transferring, is_dead, is_falling, jump.phase, _jump_held,
-		_torpedo_at, _beam_at, beam_left, _beam_landed]
+		torpedoes, _torpedo_reload_at, _torpedo_held, _assisted_torpedo_at, _beam_at, beam_left, _beam_landed]
 
 
 ## Checks the horizon before the pilot can give orders for this tick.
@@ -90,6 +96,8 @@ func check_flight() -> bool:
 	if not jump.is_busy() and field.is_captured(body.position):
 		fall()
 		return false
+	if torpedoes < TORPEDO_RACK and body.clock >= _torpedo_reload_at:
+		torpedoes = TORPEDO_RACK
 	return true
 
 
@@ -107,6 +115,7 @@ func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipStat
 		logged.emit("ship.hyperspace_in", {"position": [body.position.x, body.position.y]})
 	var pressed := orders.hyperspace and not _jump_held
 	_jump_held = orders.hyperspace
+	_torpedo_held = orders.torpedo_held
 	if jump.is_busy():
 		return
 	if pressed and energy >= JUMP_COST:
@@ -121,29 +130,39 @@ func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipStat
 		thrusting = true
 		energy -= THRUST_COST * own
 		body.velocity += nose() * THRUST * own
-	if orders.torpedo and is_torpedo_ready():
-		_fire_torpedo(false)
+	for tap in orders.torpedo_presses:
+		if not _try_torpedo(false):
+			break
 	if orders.beam and is_beam_ready():
 		_fire_beam(false)
 	# Respect manual shots before checking how much energy is left for assisted weapons.
-	if copilot != null and target != null and target.is_here():
-		if not orders.torpedo and copilot.wants_torpedo(self, target):
-			_fire_torpedo(true)
-			orders.torpedo = true
-		if not orders.beam and copilot.wants_beam(self, target):
-			_fire_beam(true)
-			orders.beam = true
+	var can_assist := copilot != null and target != null and target.is_here()
+	if can_assist and orders.torpedo_presses == 0 and not _torpedo_held \
+			and body.clock >= _assisted_torpedo_at and copilot.wants_torpedo(self, target):
+		orders.assisted_torpedo = true
+	if orders.assisted_torpedo:
+		_try_torpedo(true)
+	if can_assist and not orders.beam and copilot.wants_beam(self, target):
+		orders.assisted_beam = true
+	if orders.assisted_beam and is_beam_ready():
+		_fire_beam(true)
 
 
-func _fire_torpedo(assisted: bool) -> void:
-	energy -= SHOT_COST
-	_torpedo_at = body.clock + TORPEDO_RELOAD
+func _try_torpedo(assisted: bool) -> bool:
+	if not is_torpedo_ready():
+		return false
+	energy -= TORPEDO_COST
+	torpedoes -= 1
+	_torpedo_reload_at = body.clock + TORPEDO_RELOAD
+	if assisted:
+		_assisted_torpedo_at = body.clock + TORPEDO_SPACING
 	fired_torpedo.emit()
 	_shot("torpedo", assisted)
+	return true
 
 
 func _fire_beam(assisted: bool) -> void:
-	energy -= SHOT_COST
+	energy -= BEAM_COST
 	_beam_at = body.clock + BEAM_RELOAD
 	beam_left = BEAM_TIME
 	_beam_landed = false
@@ -159,11 +178,11 @@ func _shot(weapon: String, assisted: bool) -> void:
 
 
 func is_torpedo_ready() -> bool:
-	return body.clock >= _torpedo_at and energy >= SHOT_COST
+	return torpedoes > 0 and energy >= TORPEDO_COST
 
 
 func is_beam_ready() -> bool:
-	return body.clock >= _beam_at and energy >= SHOT_COST
+	return body.clock >= _beam_at and energy >= BEAM_COST
 
 
 func _transfer(way: int, own: float) -> void:

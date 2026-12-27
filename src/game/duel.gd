@@ -5,7 +5,7 @@ extends Node3D
 
 signal decided(winner: int)  ## 0 or 1, or -1 when both ships are lost.
 
-const LOUD: Array[String] = ["alarm", "explode", "horizon", "swallow"]  ## The music dips under these.
+const LOUD: Array[String] = ["alarm", "explode", "horizon"]  ## The music dips under these.
 const VOICES: Array[AudioStream] = [
 	preload("res://assets/voices/a_jump.ogg"),
 	preload("res://assets/voices/a_shields.ogg"),
@@ -241,7 +241,7 @@ func _log_bump(a: String, b: String) -> void:
 
 func _launch_torpedo(from: Ship) -> void:
 	var state := _rules.launch_torpedo(from.state)
-	var torpedo := Torpedo.new(state)
+	var torpedo := Torpedo.new(state, from.glow_colour)
 	add_child(torpedo)
 	_torpedo_views[state] = torpedo
 

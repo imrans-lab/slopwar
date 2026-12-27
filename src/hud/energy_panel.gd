@@ -40,6 +40,10 @@ func _draw() -> void:
 	var alarm := low and fmod(_blink, 0.6) < 0.3
 	_bar(font, 40.0, "S", _ship.shield, Color(1.0, 0.2, 0.15) if alarm else Color(0.4, 0.75, 1.0))
 	_bar(font, 72.0, "E", _ship.energy, Color(1.0, 0.82, 0.3))
+	for i in ShipState.TORPEDO_RACK:
+		var at := Vector2(size.x - 38.0 + (i % 4) * 10.0, 56.0 if i < 4 else 70.0)
+		var colour := tint if i < _ship.torpedoes and not _ship.is_dead else Color(tint, 0.20)
+		draw_rect(Rect2(at, Vector2(6.0, 6.0)), colour)
 	var moving := 0 if _ship.is_dead else _ship.transferring
 	if moving != 0 and fmod(_blink, 0.3) < 0.2:
 		var tip := 50.0 if moving > 0 else 90.0
@@ -51,7 +55,7 @@ func _draw() -> void:
 func _bar(font: Font, y: float, letter: String, amount: float, colour: Color) -> void:
 	draw_string(font, Vector2(0, y + 20), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, colour)
 	var left := 26.0
-	var wide := (size.x - left) / 32.0
+	var wide := (size.x - left - 52.0) / 32.0
 	for i in 32:  # Each block is two units.
 		var lit := clampf(amount / ShipState.FULL_POOL * 32.0 - i, 0.0, 1.0)
 		var place := Rect2(left + i * wide, y, wide - 2.0, 22.0)

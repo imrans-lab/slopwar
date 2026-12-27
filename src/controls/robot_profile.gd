@@ -7,10 +7,13 @@ enum Weapon { BOTH, TORPEDO, BEAM, NONE }
 
 const NAMES: Array[String] = ["Easy", "Normal", "Hard", "Extreme"]
 const WEAPONS: Array[String] = ["both", "torpedo", "beam", "none"]
+const TORPEDO_BURSTS: Array[int] = [2, 3, 5, 8]
 const MIN_PAUSE := 0
 const MAX_PAUSE := 1200  ## Ten seconds at the game's 120 Hz physics rate.
 
 var level: Level
+var torpedo_burst: int:
+	get: return TORPEDO_BURSTS[level]
 var aim_error := 0.07
 var danger_ticks := 6
 

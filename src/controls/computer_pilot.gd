@@ -25,6 +25,8 @@ var _tick := 0
 var _dice := RandomNumberGenerator.new()
 var _wobble := 0.0
 var _next_shot := 0  ## Tick from which it may fire again.
+var _burst_left := 0
+var _next_torpedo_at := 0.0
 var _transfer := 0
 var _climb := Vector2.ZERO  ## Direction away from danger, or zero when safe.
 var _hole_jump := false
@@ -60,6 +62,8 @@ func read(me: ShipState, enemy: ShipState, torpedoes: Array[TorpedoState]) -> Or
 		_wobble = _dice.randf_range(-profile.aim_error, profile.aim_error)
 	orders.transfer = _choose_transfer(me)
 	if me.jump.is_busy():
+		if _burst_left > 0:
+			_pause()
 		_hole_jump = false
 		_torpedo_jump = false
 		_dodge = Vector2.ZERO
@@ -88,6 +92,8 @@ func read(me: ShipState, enemy: ShipState, torpedoes: Array[TorpedoState]) -> Or
 	elif enemy.is_here():
 		next = "attack"
 		_attack(orders, me, enemy)
+	if _burst_left > 0 and (next != "attack" or orders.hyperspace):
+		_pause()
 	_set_plan("jump" if orders.hyperspace else next)
 	return orders
 
@@ -157,18 +163,26 @@ func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 	var torpedo := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.TORPEDO
 	if torpedo:
 		_search_lead(me, enemy)
-	var reserve := profile.energy_reserve if me.shield < profile.shield_goal else ShipState.SHOT_COST
+	if _burst_left > 0 and (not torpedo or not _has_lead or not me.is_torpedo_ready()):
+		_pause()
+	var reserve := profile.energy_reserve if me.shield < profile.shield_goal else ShipState.BEAM_COST
 	var may_fire := _tick >= _next_shot and me.energy > reserve
-	if beam and is_clear and me.is_beam_ready():
+	if beam and _burst_left == 0 and is_clear and me.is_beam_ready():
 		_steer(orders, me, gap.angle() + _wobble)
 		if may_fire and absf(angle_difference(me.facing, gap.angle() + _wobble)) < AIM_ERROR:
 			orders.beam = true
 			_pause()
 	elif torpedo and _has_lead:
 		_steer(orders, me, _lead + _wobble)
-		if may_fire and me.is_torpedo_ready() and absf(angle_difference(me.facing, _lead + _wobble)) < AIM_ERROR:
-			orders.torpedo = true
-			_pause()
+		if may_fire and me.is_torpedo_ready() and me.body.clock >= _next_torpedo_at \
+				and absf(angle_difference(me.facing, _lead + _wobble)) < AIM_ERROR:
+			if _burst_left == 0:
+				_burst_left = mini(profile.torpedo_burst, me.torpedoes)
+			orders.torpedo_presses = 1
+			_next_torpedo_at = me.body.clock + ShipState.TORPEDO_SPACING
+			_burst_left -= 1
+			if _burst_left == 0:
+				_pause()
 	else:
 		_steer(orders, me, gap.angle())
 	var closing := (me.body.velocity - enemy.body.velocity).dot(gap.normalized())
@@ -177,6 +191,7 @@ func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 
 
 func _pause() -> void:
+	_burst_left = 0
 	_next_shot = _tick + _dice.randi_range(profile.fire_pause.x, profile.fire_pause.y)
 
 

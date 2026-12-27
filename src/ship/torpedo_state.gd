@@ -2,10 +2,10 @@ class_name TorpedoState
 extends RefCounted
 ## An unguided torpedo. Gravity bends its path and slows its time.
 
-const SPEED := 5.0  ## Faster than the ship that fired it.
-const LIFE := 9.0  ## In the torpedo's own seconds, like the next one.
+const SPEED := 4.0
+const LIFE := 14.0  ## In the torpedo's own seconds, like the next one.
 const ARMING_TIME := 0.5  ## Until then it cannot hit the ship that fired it.
-const DAMAGE := 4.0
+const DAMAGE := 2.0
 
 var body: GravityWell.Body
 var fired_by: ShipState
