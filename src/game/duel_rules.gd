@@ -10,6 +10,8 @@ const SUBSTEPS := 2
 const VERDICT_DELAY := 2.5  ## Leaves time for the survivor to be lost as well.
 const UNDECIDED := -2
 
+enum TorpedoEnd { ACTIVE, EXPIRED, HIT }
+
 var field := Field.new()
 var ships: Array[ShipState] = []
 var torpedoes: Array[TorpedoState] = []
@@ -75,16 +77,17 @@ func launch_torpedo(from: ShipState) -> TorpedoState:
 	return torpedo
 
 
-func resolve_torpedo(torpedo: TorpedoState) -> bool:
-	var is_spent := torpedo.is_spent()
+func resolve_torpedo(torpedo: TorpedoState) -> TorpedoEnd:
+	var ending := TorpedoEnd.EXPIRED if torpedo.is_spent() else TorpedoEnd.ACTIVE
 	for ship in ships:
-		if not is_spent and ship.is_here() and torpedo.can_hit(ship) \
+		if ending == TorpedoEnd.ACTIVE and ship.is_here() and torpedo.can_hit(ship) \
 				and torpedo.body.position.distance_to(ship.body.position) < HIT_RADIUS:
 			ship.damage(TorpedoState.DAMAGE, "torpedo", torpedo.fired_by.letter)
-			is_spent = true
-	if is_spent:
+			ending = TorpedoEnd.HIT
+			break
+	if ending != TorpedoEnd.ACTIVE:
 		torpedoes.erase(torpedo)
-	return is_spent
+	return ending
 
 
 func leave_hyperspace(seat: int) -> void:

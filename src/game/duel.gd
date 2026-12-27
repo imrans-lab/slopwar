@@ -6,6 +6,9 @@ extends Node3D
 signal decided(winner: int)  ## 0 or 1, or -1 when both ships are lost.
 
 const LOUD: Array[String] = ["alarm", "explode", "horizon"]  ## The music dips under these.
+const TORPEDO_FLASH := preload("res://src/effects/torpedo_flash.gd")
+const TORPEDO_ORANGE := Color(1.0, 0.30, 0.015)
+const MAX_CAPTURE_SOUNDS := 2
 const VOICES: Array[AudioStream] = [
 	preload("res://assets/voices/a_jump.ogg"),
 	preload("res://assets/voices/a_shields.ogg"),
@@ -32,6 +35,7 @@ var _speaking := WarningVoices.NONE
 var _speaking_for_robot := false
 var _first_alarms: Array[AudioStreamPlayer2D] = [null, null]
 var _alarm_started: Array[bool] = [false, false]
+var _capture_sounds := 0
 
 @onready var _camera: Camera3D = $Camera
 @onready var _hole: ShaderMaterial = ($BlackHole as MeshInstance3D).material_override
@@ -241,9 +245,11 @@ func _log_bump(a: String, b: String) -> void:
 
 func _launch_torpedo(from: Ship) -> void:
 	var state := _rules.launch_torpedo(from.state)
-	var torpedo := Torpedo.new(state, from.glow_colour)
+	var tint := from.glow_colour if from.letter == "a" else TORPEDO_ORANGE
+	var torpedo := Torpedo.new(state, tint)
 	add_child(torpedo)
 	_torpedo_views[state] = torpedo
+	add_child(TORPEDO_FLASH.new(state.body.position, tint, false))
 
 
 func _update_torpedoes(delta: float) -> void:
@@ -251,11 +257,14 @@ func _update_torpedoes(delta: float) -> void:
 		if torpedo.advance(delta):
 			_sound("swallow", torpedo.body.position)
 		var view := _torpedo_views[torpedo]
-		if _rules.resolve_torpedo(torpedo):
+		var ending := _rules.resolve_torpedo(torpedo)
+		if ending == DuelRules.TorpedoEnd.ACTIVE:
+			view.show_now()
+		else:
+			if ending == DuelRules.TorpedoEnd.HIT:
+				add_child(TORPEDO_FLASH.new(torpedo.body.position, view.tint, true))
 			_torpedo_views.erase(torpedo)
 			view.queue_free()
-		else:
-			view.show_now()
 
 
 func _explode(ship: Ship) -> void:
@@ -268,12 +277,17 @@ func _explode(ship: Ship) -> void:
 
 ## Plays a sound from the side of the screen where it happens.
 func _sound(label: String, at: Vector2, seat: int = -1) -> void:
+	if label == "swallow" and _capture_sounds >= MAX_CAPTURE_SOUNDS:
+		return
 	var player := AudioStreamPlayer2D.new()
 	player.stream = load("res://assets/generated/%s.wav" % label)
 	player.bus = &"Loud" if label.get_slice("_", 0) in LOUD else &"Effects"
 	player.max_distance = 100000.0  # Pan, but never get quieter.
 	player.position = _camera.unproject_position(Field.to_scene(at))
 	player.finished.connect(player.queue_free)
+	if label == "swallow":
+		_capture_sounds += 1
+		player.finished.connect(func() -> void: _capture_sounds -= 1)
 	add_child(player)
 	player.play()
 	if seat >= 0 and label.begins_with("alarm_") and not _alarm_started[seat]:

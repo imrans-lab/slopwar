@@ -42,7 +42,8 @@ requires a second confirmation.
 - A hit with no shield left destroys you. So does touching the black hole.
 - Tap once for one torpedo. Each costs 0.5 energy and does 2 damage. The eight marks beside each
   ship's bars show the rack. It refills two seconds after the last shot, on the ship's clock.
-  Torpedoes leave along the nose, gravity bends them, and they can hit you too.
+  Torpedoes leave along the nose and leave a ship-coloured trail as gravity bends their path.
+  They can hit you too.
 - Beams cost 1 energy and do 2 damage. Gravity does not touch them.
 - Hyperspace costs 8 energy and brings you out in orbit at a new position.
 - Thrust burns energy, and energy comes back slowly.
@@ -98,6 +99,7 @@ you close the game.
 ## Build
 
 Ship models, sound effects and the Steam helper library are built from source and are not in git.
+Godot draws the torpedo and its trail with shaders.
 You need [Godot 4.6.2](https://godotengine.org/download/archive/4.6.2-stable/), Blender 5.2, Python 3.12
 and a C compiler. On Windows, put x86-64 MinGW-w64 GCC on your `PATH`.
 

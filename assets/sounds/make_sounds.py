@@ -56,9 +56,13 @@ def main() -> None:
     f = 620 + 500 * np.exp(-t * 30) + 14 * np.sin(2 * np.pi * 38 * t)
     save("beam", (tone(f) + .6 * tone(f * 1.505) + .5 * tone(f * .5) + .12 * noise(len(t), 2000, 9000))
          * np.minimum(1, (.55 - t) / .12), .5)
-    t = clock(1.1)  # A thump, then a rocket hiss falling away.
-    save("torpedo", .9 * tone(150 * np.exp(-t * 9) + 45) * np.exp(-t * 12)
-         + noise(len(t), 350, 3800) * np.minimum(1, t / .05) * np.exp(-t * 3.2), .55)
+    # A soft double sweep over a short thump. Clears before the next tap at eight per second.
+    t = clock(.12)
+    f = 175 + 725 * np.exp(-t * 44)
+    body = tone(82 + 126 * np.exp(-t * 52))
+    spark = tone(f) + .24 * tone(f * 1.39)
+    save("torpedo", .8 * body * np.exp(-34 * t) + spark * np.exp(-43 * t), .32)
+    DICE.standard_normal(int(1.1 * RATE))  # Keep the noise sequence of the other sounds after retiring the rocket hiss.
     t = clock(.6)  # Energy splashing over a shield: a glassy crackle above the music, a thud below.
     save("hit", .8 * tone(320 + 700 * np.exp(-t * 11)) * np.exp(-t * 7) + 1.5 * noise(len(t), 2200, 9000) * np.exp(-t * 11)
          + .7 * tone(2900 + 500 * np.exp(-t * 20)) * np.exp(-t * 13) + .6 * tone(80 + 0 * t) * np.exp(-t * 9), .75)
@@ -85,9 +89,10 @@ def main() -> None:
     f = 420 * np.exp(-t * .85) + 22
     save("horizon", (tone(f) + .6 * tone(f * 1.007) + .5 * tone(f * .5)) * (.75 + .25 * np.sin(2 * np.pi * np.cumsum(9 * np.exp(-t * .8)) / RATE))
          * np.minimum(1, t / .1) * np.exp(-t * .55), .75)
-    t = clock(1.6)  # A torpedo lost to the hole: the same falling note as a ship, but small.
-    f = 2600 * np.exp(-t * 1.9) + 60
-    save("swallow", (tone(f) + .4 * tone(f * 1.01)) * np.minimum(1, t / .04) * np.exp(-t * 2.0), .4)
+    # A little hollow drop as a torpedo crosses the horizon.
+    t = clock(.24)
+    f = 63 + 480 * np.exp(-t * 16)
+    save("swallow", (tone(f) + .3 * tone(1.08 * f)) * np.minimum(t / .014, 1) * np.exp(-16 * t), .095)
 
 
 main()
