@@ -113,7 +113,8 @@ func open(gamepad: int) -> void:
 	_row = 0
 	_action = 0
 	_pushed_axes.clear()
-	_left_sticks_pushed.clear()
+	if _in_match:
+		_left_sticks_pushed.clear()
 	_column = Controls.Column.GAMEPAD if gamepad >= 0 else Controls.Column.LEFT_KEYS
 	_refresh()
 
