@@ -243,6 +243,23 @@ func _log_bump(a: String, b: String) -> void:
 	_log.event("ship.bump", {"ships": [a, b]})
 
 
+func warm_torpedo_effects() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var ship := ShipState.new("a")
+	ship.launch(_rules.field, Vector2(5.0, 0.0), Vector2.RIGHT)
+	var state := TorpedoState.new(_rules.field, ship)
+	state.falling = Field.FALL_TIME
+	var at := state.body.position
+	var effects: Array[MeshInstance3D] = [Torpedo.new(state, Color.WHITE),
+		TORPEDO_FLASH.new(at, Color.WHITE, false, true), TORPEDO_FLASH.new(at, Color.WHITE, true, true)]
+	for effect in effects:
+		add_child(effect)
+	await RenderingServer.frame_post_draw
+	for effect in effects:
+		effect.queue_free()
+
+
 func _launch_torpedo(from: Ship) -> void:
 	var state := _rules.launch_torpedo(from.state)
 	var tint := from.glow_colour if from.letter == "a" else TORPEDO_ORANGE

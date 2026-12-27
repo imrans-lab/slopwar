@@ -19,12 +19,12 @@ case "$target" in
 Linux) preset=Linux out=build/linux/slopwar.x86_64 library=build/linux/libsteam_input.so ;;
 Windows) preset=Windows out=build/windows/slopwar.exe library=build/windows/steam_input.dll ;;
 macOS)
-	preset=macOS out=build/macos/slopwar.zip
+	preset=macOS out=build/slopwar-macos.zip
 	library=build/check/Slopwar.app/Contents/Frameworks/libsteam_input.dylib
 	;;
 Web) preset=Web out=build/web/index.html ;;
 Android)
-	preset=Android out=build/android/Slopwar.apk export_flag=--export-debug
+	preset=Android out=build/slopwar-android.apk export_flag=--export-debug
 	export JAVA_HOME="${JAVA_HOME_17_X64:-${JAVA_HOME:?Set JAVA_HOME for the Android export}}"
 	: "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK path}"
 	XDG_CONFIG_HOME="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/slopwar-android.XXXXXXXX")"
@@ -57,9 +57,21 @@ fi
 if [[ -n "$library" ]]; then
 	test -s "$library" # The desktop package includes support for Steam controllers.
 fi
-if [[ "$target" == Linux ]]; then
+notices=build/NOTICES.txt
+"$GODOT" --headless --audio-driver Dummy --path . --script tools/write_notices.gd -- "$notices"
+test -s "$notices"
+case "$target" in
+Linux)
+	cp LICENSE "$notices" build/linux/
 	tar -C build -czf build/slopwar-linux.tar.gz linux # Keeps the program executable.
-fi
+	;;
+Windows|Web)
+	folder="$(dirname "$out")"
+	cp LICENSE "$notices" "$folder/"
+	python -m zipfile -c "build/slopwar-${folder##*/}.zip" "$folder"
+	;;
+macOS) zip -q -j "$out" LICENSE "$notices" ;;
+esac
 if [[ "$target" == iOS ]]; then
 	if [[ "$RUNNER_OS" == macOS ]]; then
 		derived="$(mktemp -d)"
@@ -67,5 +79,6 @@ if [[ "$target" == iOS ]]; then
 			-sdk iphoneos -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= build
 		cp -R "$derived/Build/Products/Release-iphoneos/Slopwar.app" build/ios/
 	fi
+	cp LICENSE "$notices" build/ios/
 	tar -C build -czf build/slopwar-ios.tar.gz ios
 fi

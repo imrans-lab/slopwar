@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MEDIA = {".ogg", ".png"}  # Original sounds and pictures are the only binaries allowed in git.
+MEDIA = {".ogg", ".png", ".webp"}  # Original sounds and pictures are the only binaries allowed in git.
 CHECKS = {
     "scripts": [sys.executable, "tools/check_scripts.py"],
     "python": [sys.executable, "-m", "ruff", "check"],

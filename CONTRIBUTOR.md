@@ -28,7 +28,15 @@ End the commit message with the Docket item, then `Rules: <rules applied>; excep
 
 ## Binary policy
 
-No foreign checked-in binaries. Git holds source and the scripts that build from it. Models, sound effects and the Steam helper library are built, and tools are fetched from their official source and verified. Only original pictures and sounds that cannot be rebuilt may be checked in, such as the music.
+No foreign checked-in binaries. Git holds source and the scripts that build from it. Models, sound effects and the Steam helper library are built, and tools are fetched from their official source and verified. Original media such as the music and the gameplay screenshot may be checked in.
+
+## Release checklist
+
+1. Check the Godot and Blender versions in the CI scripts by hand. Dependabot covers Actions and Python packages.
+2. Set `config/version` in `project.godot` and land the reviewed build on `main`.
+3. Confirm the main build passed, then push a matching tag such as `v0.1.0-alpha.1` for version `0.1.0`.
+4. Watch the tagged build and check the pre-release for missing packages.
+5. Download and open one package from the release.
 
 ## Test policy
 

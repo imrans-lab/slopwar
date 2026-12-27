@@ -82,6 +82,7 @@ func _ready() -> void:
 		if _settings.get_value("agent", "enabled", false) == true:
 			_apply_agent_access(true)
 	_show_lobby()
+	_duel.warm_torpedo_effects()
 
 
 func _exit_tree() -> void:

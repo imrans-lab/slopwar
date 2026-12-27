@@ -1,9 +1,24 @@
 # Slopwar
 
-A vibe-coded homage to Spacewar: two ships, one keyboard or two gamepads, and a black hole that
-bends light, slows time and does not give anything back.
+Two ships, one keyboard or two gamepads, and a black hole that bends light, slows time and does
+not give anything back.
 
-It is a new game. It uses no code, art or sound from any earlier Spacewar.
+![Two ships firing torpedoes past the black hole](docs/play.webp)
+
+Slopwar is a homage to *Spacewar!* (MIT, PDP-1, 1962) and Bill Seiler's IBM PC *Spacewar* (1985).
+
+## Download
+
+Get an alpha build from [GitHub Releases](https://github.com/imrans-lab/slopwar/releases).
+
+- **Linux x86-64:** Extract the archive and run `linux/slopwar.x86_64`.
+- **Windows x86-64:** Extract the ZIP and run `windows/slopwar.exe`.
+- **macOS:** Extract the ZIP and open `Slopwar.app`. If macOS blocks the unnotarized app, check Privacy & Security.
+- **Web:** Extract the ZIP, serve the `web` folder over HTTP, and open `index.html` in a browser.
+- **Android arm64:** Install the debug APK. Replacing a build signed with a different key requires uninstalling it first,
+  which removes its saved settings and logs.
+
+The alpha was smoke-tested on Linux. Windows, macOS, Web and Android play are unverified.
 
 ## Play
 
@@ -112,15 +127,9 @@ godot --path .
 
 To change the game, read [CONTRIBUTOR.md](CONTRIBUTOR.md) first.
 
-GitHub Actions builds the game for Linux, Windows, macOS, Web, Android and iOS on every push to
-`main` and every pull request. The macOS build is not notarized, so macOS asks you to allow it in
-Privacy & Security first.
-
-- **Web.** Unpack the artifact, serve its files over HTTP and open `index.html` in your browser.
-- **Android.** Install the arm64 debug APK on a device to try the build. Uninstall an older one first,
-  because each build is signed with its own key. That also removes its saved controls and logs.
-- **iOS.** The archive contains the Xcode project and an unsigned device build. To install it on a
-  device, set up signing for the project in Xcode and build it again.
+GitHub Actions builds Linux, Windows, macOS, Web, Android and iOS on pushes to `main` and pull requests.
+A version tag also publishes the available downloads as a pre-release. The iOS CI archive contains an Xcode project
+and an unsigned device build. To install it, set up signing for the project in Xcode and build it again.
 
 ## Layout
 
@@ -139,7 +148,7 @@ Privacy & Security first.
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE).
 
 The hi-hat and crash in the music come from the FluidR3 GM SoundFont,
 copyright 2000-2002, 2008 Frank Wen, used under the MIT license.
