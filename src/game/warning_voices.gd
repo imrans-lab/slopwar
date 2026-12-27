@@ -18,6 +18,7 @@ class Seat:
 	var armed: Array[bool] = [true, true, true]
 	var waiting: Array[float] = [-1.0, -1.0, -1.0]
 	var safe_seconds := 0.0
+	var is_robot := false
 
 var _seats: Array[Seat] = [Seat.new(), Seat.new()]
 var _coast := GravityWell.Body.new(Vector2.ZERO, Vector2.ZERO)
@@ -37,10 +38,11 @@ func observe(ships: Array[ShipState], pilots: Array[Pilot], delta: float, enable
 	for i in ships.size():
 		var seat := _seats[i]
 		var ship := ships[i]
-		if pilots[i] == null or pilots[i] is ComputerPilot or ship.is_dead:
+		if pilots[i] == null or ship.is_dead:
 			seat.waiting.fill(-1.0)
 			continue
-		var can_coast := not ship.jump.is_busy()
+		seat.is_robot = pilots[i] is ComputerPilot
+		var can_coast := not seat.is_robot and not ship.jump.is_busy()
 		var will_fall := can_coast and _will_fall(ship)
 		seat.safe_seconds = seat.safe_seconds + delta if can_coast and not will_fall else 0.0
 		_update(seat, Line.JUMP, will_fall and ship.energy >= ShipState.JUMP_COST, seat.safe_seconds >= SAFE_SECONDS,
@@ -61,23 +63,28 @@ func _update(seat: Seat, line: Line, needed: bool, recovered: bool, delta: float
 			seat.waiting[line] = -1.0
 
 
-## Each ship's three clips are ordered by priority. A jump warning can interrupt another line.
-func take(alarm_finished: Array[bool], may_interrupt: bool, busy: bool) -> int:
-	var lines := 1 if busy else LABELS.size()
-	if busy and not may_interrupt:
-		return NONE
-	for line in lines:
-		var waiting_on_alarm := false
-		for i in _seats.size():
-			if _seats[i].waiting[line] < 0.0:
-				continue
-			if line == Line.SHIELDS and not alarm_finished[i]:
-				waiting_on_alarm = true
-				continue
-			_seats[i].waiting[line] = -1.0
-			return i * LABELS.size() + line
-		if waiting_on_alarm:
+## Human warnings go first and may interrupt a robot. Only a jump warning can interrupt a person.
+func take(alarm_finished: Array[bool], speaking: int, speaking_for_robot: bool) -> int:
+	var human_lines := LABELS.size()
+	if speaking != NONE and not speaking_for_robot:
+		human_lines = 0 if speaking % LABELS.size() == Line.JUMP else 1
+	for for_robot: bool in [false, true]:
+		if for_robot and speaking != NONE:
 			return NONE
+		var lines := LABELS.size() if for_robot else human_lines
+		for line in lines:
+			var waiting_on_alarm := false
+			for i in _seats.size():
+				var seat := _seats[i]
+				if seat.is_robot != for_robot or seat.waiting[line] < 0.0:
+					continue
+				if line == Line.SHIELDS and not alarm_finished[i]:
+					waiting_on_alarm = true
+					continue
+				seat.waiting[line] = -1.0
+				return i * LABELS.size() + line
+			if waiting_on_alarm:
+				return NONE
 	return NONE
 
 

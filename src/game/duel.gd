@@ -26,6 +26,7 @@ var _log: SessionLog
 var _warnings := WarningVoices.new()
 var _voices_enabled := true
 var _speaking := WarningVoices.NONE
+var _speaking_for_robot := false
 var _first_alarms: Array[AudioStreamPlayer2D] = [null, null]
 var _alarm_started: Array[bool] = [false, false]
 
@@ -147,13 +148,14 @@ func _update_warning_voices(delta: float) -> void:
 	if _speech.playing:
 		var seat := _voice_seat(_speaking)
 		var pilot := _pilots[seat]
-		if _rules.ships[seat].is_dead or pilot == null or pilot is ComputerPilot:
+		if _rules.ships[seat].is_dead or pilot == null or (pilot is ComputerPilot) != _speaking_for_robot:
 			_speech.stop()
-	var may_interrupt := _speaking % WarningVoices.LABELS.size() != WarningVoices.Line.JUMP
-	var clip := _warnings.take(alarm_finished, may_interrupt, _speech.playing)
+	var speaking := _speaking if _speech.playing else WarningVoices.NONE
+	var clip := _warnings.take(alarm_finished, speaking, _speaking_for_robot)
 	if clip == WarningVoices.NONE:
 		return
 	_speaking = clip
+	_speaking_for_robot = _pilots[_voice_seat(clip)] is ComputerPilot
 	_speech.stop()
 	_speech.stream = VOICES[clip]
 	_speech.play()
