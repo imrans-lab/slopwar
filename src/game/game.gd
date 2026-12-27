@@ -717,6 +717,7 @@ func _next_round() -> void:
 	_match_round += 1
 	_replace_duel("next_round")
 	for i in _pilots.size():
+		_copilots[i].begin_round()
 		var robot := _pilots[i] as ComputerPilot
 		if robot != null:
 			_pilots[i] = _new_robot(i, robot.profile)

@@ -36,8 +36,8 @@ static var catalog: Array[Dictionary] = [{
 		+ "Only supplied fields change. The player controls steering, jumping and their own triggers.",
 	"inputSchema": {"type": "object", "required": REQUIRED_SHIP, "additionalProperties": false, "properties": {
 		"ship": {"type": "string", "enum": SHIPS},
-		"shield_goal": _number("shield_goal", "Refills the shield to this value when it falls 4 or more below it, while energy allows."),
-		"energy_reserve": _number("energy_reserve", "Energy to keep in reserve. Assisted shots always leave enough energy to jump."),
+		"shield_goal": _number("shield_goal", "Refills the shield to this value when it falls more than 4 below it, while energy allows."),
+		"energy_reserve": _number("energy_reserve", "Energy to keep in reserve. Assisted shots and refills always leave enough energy to jump."),
 		"missile": {"type": "string", "enum": CoPilot.FIRE_MODES},
 		"beam": {"type": "string", "enum": CoPilot.FIRE_MODES},
 	}},

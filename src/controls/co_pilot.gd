@@ -6,6 +6,7 @@ const FIRE_MODES: Array[String] = ["hold", "when_likely_hit"]
 const DEFAULT_GOAL := 24.0
 const DEFAULT_RESERVE := 10.0
 const REFILL_GAP := 4.0
+const REFILL_RESERVE_MARGIN := 0.5  ## Leave room for the last transfer tick.
 
 var allowed := false
 var active := false
@@ -14,6 +15,10 @@ var _energy_reserve := DEFAULT_RESERVE
 var _missile := "hold"
 var _beam := "hold"
 var _transfer := 0
+
+
+func begin_round() -> void:
+	_transfer = 0
 
 
 func clear_orders() -> void:
@@ -57,7 +62,8 @@ func balance(orders: Orders, ship: ShipState) -> void:
 	if orders.manual_transfer:
 		_transfer = 0
 	else:
-		_transfer = FlightAssist.transfer(ship, _shield_goal, _energy_reserve, _shield_goal - REFILL_GAP, _transfer)
+		var reserve := _minimum_energy() + REFILL_RESERVE_MARGIN
+		_transfer = FlightAssist.transfer(ship, _shield_goal, reserve, _shield_goal - REFILL_GAP, _transfer)
 		orders.transfer = _transfer
 
 
@@ -72,4 +78,8 @@ func wants_beam(ship: ShipState, target: ShipState) -> bool:
 
 
 func _can_spend(ship: ShipState) -> bool:
-	return ship.energy - ShipState.SHOT_COST >= maxf(_energy_reserve, ShipState.JUMP_COST)
+	return ship.energy - ShipState.SHOT_COST >= _minimum_energy()
+
+
+func _minimum_energy() -> float:
+	return maxf(_energy_reserve, ShipState.JUMP_COST)
