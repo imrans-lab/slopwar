@@ -134,3 +134,6 @@ Privacy & Security first.
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
+
+The hi-hat and crash in the music come from the FluidR3 GM SoundFont,
+copyright 2000-2002, 2008 Frank Wen, used under the MIT license.

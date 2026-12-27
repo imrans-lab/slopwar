@@ -70,7 +70,7 @@ def main() -> None:
     f = 70 + 1100 * np.exp(-t * 5.5)
     save("jump_in", (tone(f) + .5 * tone(f * 1.5)) * np.minimum(1, t / .08) * np.exp(-t * 2.8)
          + .3 * noise(len(t), 300, 3000) * np.exp(-t * 5), .6)
-    # The music has the horns' range, so the alarms sit above it. Ship A is higher than ship B.
+    # The music is strongest below 500 Hz, so the alarms sit above it. Ship A is higher than ship B.
     for name, low in (("alarm_a", 1150.0), ("alarm_b", 820.0)):
         pair = np.concatenate([whoop(low, .24), np.zeros(int(.07 * RATE)), whoop(low, .24)])
         save(name, echo(pair, .11, .3, 3), .34)
