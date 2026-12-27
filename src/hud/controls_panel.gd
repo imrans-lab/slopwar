@@ -94,7 +94,7 @@ func reset_start() -> void:
 	_start_row = 0
 	_gamepad = -1
 	_pushed_axes.clear()
-	_left_sticks_pushed.clear()
+	_sync_left_sticks()
 
 
 func _robot(seat: int) -> ComputerPilot:
@@ -116,19 +116,20 @@ func open(gamepad: int) -> void:
 	_row = 0
 	_action = 0
 	_pushed_axes.clear()
-	if _in_match:
-		_left_sticks_pushed.clear()
+	_sync_left_sticks()
 	_column = Controls.Column.GAMEPAD if gamepad >= 0 else Controls.Column.LEFT_KEYS
 	_refresh()
 
 
 func close() -> void:
 	is_editing = false
+	_sync_left_sticks()
 
 
 func release_gamepad(device: int) -> void:
 	if _gamepad == device:
 		_gamepad = -1
+		_sync_left_sticks()
 	_left_sticks_pushed.erase(device)
 	for control: Vector2i in _pushed_axes.keys():
 		if control.x == device:
@@ -139,13 +140,31 @@ func accepts_pad(device: int) -> bool:
 	return _gamepad < 0 or _gamepad == device
 
 
+func _sync_left_sticks() -> void:
+	var devices := Input.get_connected_joypads()
+	for device: int in _left_sticks_pushed:
+		if device not in devices:
+			devices.append(device)
+	for device in devices:
+		var axes := _left_stick(device).abs()
+		var strongest := maxf(axes.x, axes.y)
+		if strongest < STICK_REST:
+			_left_sticks_pushed.erase(device)
+		elif strongest > Controls.FIRM_PRESS:
+			_left_sticks_pushed[device] = true
+
+
+static func _left_stick(device: int) -> Vector2:
+	return Vector2(Input.get_joy_axis(device, JOY_AXIS_LEFT_X), Input.get_joy_axis(device, JOY_AXIS_LEFT_Y))
+
+
 func start_direction(event: InputEvent) -> Vector2i:
 	return Vector2i.ZERO if _is_resting(event) else _direction(event)
 
 
 ## Sample both axes after the input batch, so a diagonal counts as one ignored push.
 func start_stick_direction(device: int) -> Vector2i:
-	var stick := Vector2(Input.get_joy_axis(device, JOY_AXIS_LEFT_X), Input.get_joy_axis(device, JOY_AXIS_LEFT_Y))
+	var stick := _left_stick(device)
 	var amount := stick.abs()
 	var strongest := maxf(amount.x, amount.y)
 	if strongest < STICK_REST:
@@ -194,9 +213,10 @@ func _is_resting(event: InputEvent) -> bool:
 	var control := Vector2i(event.device, motion.axis)
 	if absf(motion.axis_value) < STICK_REST:
 		_pushed_axes.erase(control)
-		if left_stick and absf(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_X)) < STICK_REST \
-				and absf(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_Y)) < STICK_REST:
-			_left_sticks_pushed.erase(event.device)
+		if left_stick:
+			var axes := _left_stick(event.device).abs()
+			if maxf(axes.x, axes.y) < STICK_REST:
+				_left_sticks_pushed.erase(event.device)
 	if absf(motion.axis_value) <= Controls.FIRM_PRESS or _pushed_axes.has(control):
 		return true
 	_pushed_axes[control] = true

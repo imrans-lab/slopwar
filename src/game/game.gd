@@ -621,6 +621,8 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	var seat := _seat_for_device(device)
 	if seat >= 0:
 		_vacate(seat)
+		if _is_playing and _course_line:
+			_duel.set_course_line(true)
 		get_tree().paused = _is_playing
 	_refresh()
 
