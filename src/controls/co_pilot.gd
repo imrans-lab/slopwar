@@ -12,7 +12,7 @@ var allowed := false
 var active := false
 var _shield_goal := DEFAULT_GOAL
 var _energy_reserve := DEFAULT_RESERVE
-var _missile := "hold"
+var _torpedo := "hold"
 var _beam := "hold"
 var _transfer := 0
 
@@ -25,14 +25,14 @@ func clear_orders() -> void:
 	active = false
 	_shield_goal = DEFAULT_GOAL
 	_energy_reserve = DEFAULT_RESERVE
-	_missile = "hold"
+	_torpedo = "hold"
 	_beam = "hold"
 	_transfer = 0
 
 
 func status() -> Dictionary:
 	return {"allowed": allowed, "active": active, "shield_goal": _shield_goal, "energy_reserve": _energy_reserve,
-		"missile": _missile, "beam": _beam}
+		"torpedo": _torpedo, "beam": _beam}
 
 
 ## Validate the whole update before applying any of it.
@@ -45,14 +45,14 @@ func configure(changes: Dictionary) -> String:
 			"shield_goal", "energy_reserve":
 				if not (value is int or value is float) or not (value >= 0.0 and value <= ShipState.FULL_POOL):
 					return "%s must be between 0 and %d" % [key, int(ShipState.FULL_POOL)]
-			"missile", "beam":
+			"torpedo", "beam":
 				if not value is String or value not in FIRE_MODES:
 					return "%s must be hold or when_likely_hit" % key
 			_:
-				return "Use shield_goal, energy_reserve, missile or beam"
+				return "Use shield_goal, energy_reserve, torpedo or beam"
 	_shield_goal = changes.get("shield_goal", _shield_goal)
 	_energy_reserve = changes.get("energy_reserve", _energy_reserve)
-	_missile = changes.get("missile", _missile)
+	_torpedo = changes.get("torpedo", _torpedo)
 	_beam = changes.get("beam", _beam)
 	active = true
 	return ""
@@ -67,9 +67,9 @@ func balance(orders: Orders, ship: ShipState) -> void:
 		orders.transfer = _transfer
 
 
-func wants_missile(ship: ShipState, target: ShipState) -> bool:
-	return _missile != "hold" and ship.is_missile_ready() and _can_spend(ship) \
-		and FlightAssist.missile_would_hit(ship, target, ship.nose())
+func wants_torpedo(ship: ShipState, target: ShipState) -> bool:
+	return _torpedo != "hold" and ship.is_torpedo_ready() and _can_spend(ship) \
+		and FlightAssist.torpedo_would_hit(ship, target, ship.nose())
 
 
 func wants_beam(ship: ShipState, target: ShipState) -> bool:

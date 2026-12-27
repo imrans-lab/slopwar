@@ -15,7 +15,7 @@ signal closed(resume: bool)
 
 enum Row { ROBOT_A, ROBOT_B, AGENT, COPILOT_A, COPILOT_B, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT }
 
-const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
+const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Torpedo", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
 const COLUMNS := 3
 const HEADING := "[cell padding=14,1,14,1][color=#ffc27a]%s[/color][/cell]"

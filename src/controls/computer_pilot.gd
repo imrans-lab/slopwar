@@ -28,10 +28,10 @@ var _next_shot := 0  ## Tick from which it may fire again.
 var _transfer := 0
 var _climb := Vector2.ZERO  ## Direction away from danger, or zero when safe.
 var _hole_jump := false
-var _missile_jump := false
+var _torpedo_jump := false
 var _dodge := Vector2.ZERO
 var _check_danger := false
-var _lead := 0.0  ## Heading around which it searches for a missile shot.
+var _lead := 0.0  ## Heading around which it searches for a torpedo shot.
 var _try := 0
 var _has_lead := false
 
@@ -53,7 +53,7 @@ func use_profile(settings: RobotProfile) -> void:
 		_next_shot = clampi(_next_shot, _tick + profile.fire_pause.x, _tick + profile.fire_pause.y)
 
 
-func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Orders:
+func read(me: ShipState, enemy: ShipState, torpedoes: Array[TorpedoState]) -> Orders:
 	_tick += 1
 	var orders := Orders.new()
 	if _tick % 60 == 0:
@@ -61,7 +61,7 @@ func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Ord
 	orders.transfer = _choose_transfer(me)
 	if me.jump.is_busy():
 		_hole_jump = false
-		_missile_jump = false
+		_torpedo_jump = false
 		_dodge = Vector2.ZERO
 		_set_plan("jump")
 		return orders
@@ -70,12 +70,12 @@ func read(me: ShipState, enemy: ShipState, missiles: Array[MissileState]) -> Ord
 	if _check_danger or _tick % profile.danger_ticks == 0:
 		_check_danger = false
 		_climb = _escape(me)
-		var threat: MissileState
+		var threat: TorpedoState
 		if not _hole_jump and (me.shield < profile.jump_below or profile.dodge):
-			threat = _incoming_missile(me, missiles)
-		_missile_jump = threat != null and me.shield < profile.jump_below
+			threat = _incoming_torpedo(me, torpedoes)
+		_torpedo_jump = threat != null and me.shield < profile.jump_below
 		_dodge = _sidestep(me, threat) if profile.dodge and threat != null else Vector2.ZERO
-	orders.hyperspace = (_hole_jump or _missile_jump) and me.energy >= ShipState.JUMP_COST
+	orders.hyperspace = (_hole_jump or _torpedo_jump) and me.energy >= ShipState.JUMP_COST
 	var next := "coast"
 	if _climb != Vector2.ZERO:
 		next = "climb"
@@ -127,21 +127,21 @@ func _is_doomed(me: ShipState) -> bool:
 	return me.body.position.length() < LAST_CHANCE and me.body.velocity.dot(me.body.position) < 0.0
 
 
-func _incoming_missile(me: ShipState, missiles: Array[MissileState]) -> MissileState:
-	for missile in missiles:
-		if not missile.can_hit(me):
+func _incoming_torpedo(me: ShipState, torpedoes: Array[TorpedoState]) -> TorpedoState:
+	for torpedo in torpedoes:
+		if not torpedo.can_hit(me):
 			continue
-		var shot := GravityWell.Body.new(missile.body.position, missile.body.velocity)
+		var shot := GravityWell.Body.new(torpedo.body.position, torpedo.body.velocity)
 		var prey := GravityWell.Body.new(me.body.position, me.body.velocity)
 		for look in DODGE_LOOKS:
 			me.field.move(shot, LOOK)
 			me.field.move(prey, LOOK)
 			if shot.position.distance_to(prey.position) < DuelRules.HIT_RADIUS:
-				return missile
+				return torpedo
 	return null
 
 
-func _sidestep(me: ShipState, threat: MissileState) -> Vector2:
+func _sidestep(me: ShipState, threat: TorpedoState) -> Vector2:
 	var across := (threat.body.velocity - me.body.velocity).orthogonal().normalized()
 	var side := (me.body.position - threat.body.position).dot(across)
 	if absf(side) < 0.2:
@@ -149,13 +149,13 @@ func _sidestep(me: ShipState, threat: MissileState) -> Vector2:
 	return across if side >= 0.0 else -across
 
 
-## Beams on a clear line, missiles bent around the hole otherwise.
+## Beams on a clear line, torpedoes bent around the hole otherwise.
 func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 	var gap := enemy.body.position - me.body.position
 	var is_clear := FlightAssist.beam_path_clear(me, enemy)
 	var beam := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.BEAM
-	var missile := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.MISSILE
-	if missile:
+	var torpedo := profile.weapon == RobotProfile.Weapon.BOTH or profile.weapon == RobotProfile.Weapon.TORPEDO
+	if torpedo:
 		_search_lead(me, enemy)
 	var reserve := profile.energy_reserve if me.shield < profile.shield_goal else ShipState.SHOT_COST
 	var may_fire := _tick >= _next_shot and me.energy > reserve
@@ -164,10 +164,10 @@ func _attack(orders: Orders, me: ShipState, enemy: ShipState) -> void:
 		if may_fire and absf(angle_difference(me.facing, gap.angle() + _wobble)) < AIM_ERROR:
 			orders.beam = true
 			_pause()
-	elif missile and _has_lead:
+	elif torpedo and _has_lead:
 		_steer(orders, me, _lead + _wobble)
-		if may_fire and me.is_missile_ready() and absf(angle_difference(me.facing, _lead + _wobble)) < AIM_ERROR:
-			orders.missile = true
+		if may_fire and me.is_torpedo_ready() and absf(angle_difference(me.facing, _lead + _wobble)) < AIM_ERROR:
+			orders.torpedo = true
 			_pause()
 	else:
 		_steer(orders, me, gap.angle())
@@ -180,13 +180,13 @@ func _pause() -> void:
 	_next_shot = _tick + _dice.randi_range(profile.fire_pause.x, profile.fire_pause.y)
 
 
-## Flies one trial missile, starting with small changes from the last heading that worked.
+## Flies one trial torpedo, starting with small changes from the last heading that worked.
 func _search_lead(me: ShipState, enemy: ShipState) -> void:
 	# Truncate to repeat each offset's magnitude on both sides of the last heading.
 	@warning_ignore("integer_division")
 	var turn := (_try + 1) / 2 * (1 if _try % 2 == 0 else -1)
 	var heading := _lead + turn * AIM_STEP
-	if FlightAssist.missile_would_hit(me, enemy, Vector2.from_angle(heading)):
+	if FlightAssist.torpedo_would_hit(me, enemy, Vector2.from_angle(heading)):
 		_lead = heading
 		_has_lead = true
 		_try = 0

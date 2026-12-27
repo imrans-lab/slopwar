@@ -137,7 +137,7 @@ def build_sponsons(mats: dict[str, Mat]) -> None:
                       (2.0, 1.98, -.04, .34, .28)], hull, .16, True)
     for z in (.51, -.51):
         plating((1.76, 2.56), (-3.4, -1.75), z, 3, 2, mats)
-    # Missile cells: two rows of hatches on each sponson.
+    # Torpedo cells: two rows of hatches on each sponson.
     box("cell_deck", (2.16, -.45, .50), (.86, 2.35, .07), dark, True)
     for row in range(6):
         for col in (-.2, .2):

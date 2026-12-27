@@ -4,7 +4,7 @@ extends RefCounted
 
 var turn := 0.0  ## -1 is full counter-clockwise, 1 is full clockwise.
 var thrust := false
-var missile := false
+var torpedo := false
 var beam := false
 var hyperspace := false
 var transfer := 0  ## 1 moves energy into the shield, -1 moves shield into energy.

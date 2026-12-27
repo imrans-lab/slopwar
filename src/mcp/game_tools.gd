@@ -28,8 +28,8 @@ static var catalog: Array[Dictionary] = [{
 			"hole_margin": _number("hole_margin", "Climbs away if it would coast this close to the hole's centre, in field units."),
 			"energy_reserve": _number("energy_reserve", "How much energy to keep in reserve when the shield is low, in energy units."),
 			"shield_goal": _number("shield_goal", "How far to refill the shield, in shield units."),
-			"jump_below": _number("jump_below", "Below this many shield units, jumps away from incoming missiles. Zero disables this."),
-			"dodge": {"type": "boolean", "description": "Use thrust to sidestep incoming missiles."}}}}},
+			"jump_below": _number("jump_below", "Below this many shield units, jumps away from incoming torpedoes. Zero disables this."),
+			"dodge": {"type": "boolean", "description": "Use thrust to sidestep incoming torpedoes."}}}}},
 }, {
 	"name": SET_COPILOT,
 	"description": "Set standing orders for a human ship whose player enabled Co-pilot against a robot. "
@@ -38,7 +38,7 @@ static var catalog: Array[Dictionary] = [{
 		"ship": {"type": "string", "enum": SHIPS},
 		"shield_goal": _number("shield_goal", "Refills the shield to this value when it falls more than 4 below it, while energy allows."),
 		"energy_reserve": _number("energy_reserve", "Energy to keep in reserve. Assisted shots and refills always leave enough energy to jump."),
-		"missile": {"type": "string", "enum": CoPilot.FIRE_MODES},
+		"torpedo": {"type": "string", "enum": CoPilot.FIRE_MODES},
 		"beam": {"type": "string", "enum": CoPilot.FIRE_MODES},
 	}},
 }, {

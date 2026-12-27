@@ -3,7 +3,7 @@ extends RefCounted
 ## Flight decisions shared by computer pilots and co-pilots.
 
 const LOOK := 1.0 / 15.0
-const AIM_LOOKS := 60  ## Four seconds of missile flight.
+const AIM_LOOKS := 60  ## Four seconds of torpedo flight.
 
 
 static func transfer(ship: ShipState, goal: float, reserve: float, refill_below: float, previous: int) -> int:
@@ -23,8 +23,8 @@ static func beam_path_clear(ship: ShipState, target: ShipState) -> bool:
 	return nearest.length() > Field.HORIZON * 1.1
 
 
-static func missile_would_hit(ship: ShipState, target: ShipState, nose: Vector2) -> bool:
-	var shot := MissileState.launched_from(ship, nose)
+static func torpedo_would_hit(ship: ShipState, target: ShipState, nose: Vector2) -> bool:
+	var shot := TorpedoState.launched_from(ship, nose)
 	var prey := GravityWell.Body.new(target.body.position, target.body.velocity)
 	for step in AIM_LOOKS:
 		ship.field.move(shot, LOOK)

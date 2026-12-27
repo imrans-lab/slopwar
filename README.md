@@ -9,7 +9,7 @@ It is a new game. It uses no code, art or sound from any earlier Spacewar.
 
 Two players, one screen. On the start screen, use the D-pad, left stick or arrow keys to select
 a ship. Move left or right to leave it open or pick a robot level. Press **A** on a gamepad
-(or **E** or **numpad 9**) to take the selected open ship or the first open one. If your missile
+(or **E** or **numpad 9**) to take the selected open ship or the first open one. If your torpedo
 key is an arrow, hold **Shift** with it to join. Press **B**
 on your gamepad to give up your seat. When both ships are filled, press **Start** or **Enter**
 to play.
@@ -18,7 +18,7 @@ to play.
 |---|---|---|---|
 | Turn | Left stick or D-pad | A D | Numpad 4 6 |
 | Thrust | A | S | Numpad 5 |
-| Missile | Right trigger | E | Numpad 9 |
+| Torpedo | Right trigger | E | Numpad 9 |
 | Beam | Left trigger | Q | Numpad 7 |
 | Hyperspace | B | X | Numpad 2 |
 | Energy to shield | Left bumper | C | Numpad 3 |
@@ -40,11 +40,11 @@ Use **End match** or **Clear seats** to return to an empty lobby. Ending a match
 requires a second confirmation.
 
 - A hit with no shield left destroys you. So does touching the black hole.
-- Missiles cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.
+- Torpedoes cost 1 energy and do 4 damage. They fly straight off the nose, gravity bends them, and they can hit you too.
 - Beams cost 1 energy and do 2 damage. Gravity does not touch them.
 - Hyperspace costs 8 energy and brings you out in orbit at a new position.
 - Thrust burns energy, and energy comes back slowly.
-- Time runs slower near the hole: ships, missiles, engines, reloading and recharging. Light does not care.
+- Time runs slower near the hole: ships, torpedoes, engines, reloading and recharging. Light does not care.
 - The alarm means a shield is below 16.
 - Each ship has its own voice for low shields and low energy. Human pilots' warnings play first,
   and they also get a jump warning if their course would take them into the black hole.
@@ -121,7 +121,7 @@ Privacy & Security first.
 | Folder | Contents |
 |---|---|
 | `src/game` | The match, one round, and audio mixing |
-| `src/ship` | Ships and missiles |
+| `src/ship` | Ships and torpedoes |
 | `src/space` | The play field, gravity, slowed time and the black hole |
 | `src/effects` | Hyperspace, explosions, red-shift and shields |
 | `src/controls` | Gamepads, keyboard and the computer player |

@@ -5,7 +5,7 @@ extends RefCounted
 
 signal changed(bindings: Array[PackedInt32Array], previous: Array[PackedInt32Array])
 
-enum Action { TURN_LEFT, TURN_RIGHT, THRUST, MISSILE, BEAM, HYPERSPACE, TO_SHIELD, TO_ENERGY }
+enum Action { TURN_LEFT, TURN_RIGHT, THRUST, TORPEDO, BEAM, HYPERSPACE, TO_SHIELD, TO_ENERGY }
 enum Column { GAMEPAD, LEFT_KEYS, RIGHT_KEYS }
 
 const FILE := "user://controls.cfg"
@@ -97,8 +97,8 @@ func label(column: Column, action: Action) -> String:
 
 
 func start_join_label(column: Column) -> String:
-	var key := label(column, Action.MISSILE)
-	return "Shift+" + key if code(column, Action.MISSILE) in ARROW_KEYS else key
+	var key := label(column, Action.TORPEDO)
+	return "Shift+" + key if code(column, Action.TORPEDO) in ARROW_KEYS else key
 
 
 ## The gamepad control this event moves firmly, or NOTHING.
@@ -234,6 +234,8 @@ func _load_group(file: ConfigFile, columns: Array[Column], group: String) -> voi
 		var section := str(Column.find_key(column))
 		for slot: int in Action.values():
 			var action := str(Action.find_key(slot))
+			if slot == Action.TORPEDO and not file.has_section_key(section, action):
+				action = "MISSILE"  # Binding name in existing controls files.
 			var value: Variant = file.get_value(section, action, codes[slot])
 			var saved_code := NOTHING
 			if value is int:

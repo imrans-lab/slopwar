@@ -3,7 +3,7 @@ extends RefCounted
 ## Flight, weapons, shield and energy on the ship's own clock.
 ## Costs, damage, recharge and the alarm level follow the manual of the 1985 Spacewar.
 
-signal fired_missile
+signal fired_torpedo
 signal sounded(label: String)
 signal logged(kind: String, fields: Dictionary)
 signal left_hyperspace  ## The duel must now choose where the ship comes out.
@@ -20,7 +20,7 @@ const THRUST := 4.0
 const THRUST_COST := 2.0  ## Energy per second.
 const SHOT_COST := 1.0
 const JUMP_COST := 8.0
-const MISSILE_RELOAD := 0.4
+const TORPEDO_RELOAD := 0.4
 const BEAM_RELOAD := 1.0
 const BEAM_DAMAGE := 2.0
 const BEAM_TIME := 0.5  ## Distant time, because light is not slowed.
@@ -43,7 +43,7 @@ var lost_to := ""
 var jump := JumpState.new()
 var thrusting := false
 var _jump_held := false
-var _missile_at := 0.5
+var _torpedo_at := 0.5
 var _beam_at := 0.0
 var _alarm_at := 0.0
 var _alarms_left := 0  ## A few alarms per scare, so nobody learns to ignore them.
@@ -80,7 +80,7 @@ func is_moving() -> bool:
 func log_state() -> Array:
 	return [body.position.x, body.position.y, body.velocity.x, body.velocity.y, body.clock,
 		facing, shield, energy, transferring, is_dead, is_falling, jump.phase, _jump_held,
-		_missile_at, _beam_at, beam_left, _beam_landed]
+		_torpedo_at, _beam_at, beam_left, _beam_landed]
 
 
 ## Checks the horizon before the pilot can give orders for this tick.
@@ -121,25 +121,25 @@ func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipStat
 		thrusting = true
 		energy -= THRUST_COST * own
 		body.velocity += nose() * THRUST * own
-	if orders.missile and is_missile_ready():
-		_fire_missile(false)
+	if orders.torpedo and is_torpedo_ready():
+		_fire_torpedo(false)
 	if orders.beam and is_beam_ready():
 		_fire_beam(false)
 	# Respect manual shots before checking how much energy is left for assisted weapons.
 	if copilot != null and target != null and target.is_here():
-		if not orders.missile and copilot.wants_missile(self, target):
-			_fire_missile(true)
-			orders.missile = true
+		if not orders.torpedo and copilot.wants_torpedo(self, target):
+			_fire_torpedo(true)
+			orders.torpedo = true
 		if not orders.beam and copilot.wants_beam(self, target):
 			_fire_beam(true)
 			orders.beam = true
 
 
-func _fire_missile(assisted: bool) -> void:
+func _fire_torpedo(assisted: bool) -> void:
 	energy -= SHOT_COST
-	_missile_at = body.clock + MISSILE_RELOAD
-	fired_missile.emit()
-	_shot("missile", assisted)
+	_torpedo_at = body.clock + TORPEDO_RELOAD
+	fired_torpedo.emit()
+	_shot("torpedo", assisted)
 
 
 func _fire_beam(assisted: bool) -> void:
@@ -158,8 +158,8 @@ func _shot(weapon: String, assisted: bool) -> void:
 	logged.emit("ship.shot", fields)
 
 
-func is_missile_ready() -> bool:
-	return body.clock >= _missile_at and energy >= SHOT_COST
+func is_torpedo_ready() -> bool:
+	return body.clock >= _torpedo_at and energy >= SHOT_COST
 
 
 func is_beam_ready() -> bool:

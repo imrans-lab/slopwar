@@ -1,16 +1,16 @@
-class_name Missile
+class_name Torpedo
 extends Node3D
-## Shows the missile as it flies and falls.
+## Shows the torpedo as it flies and falls.
 
-const MODEL := preload("res://assets/generated/missile.glb")
+const MODEL := preload("res://assets/generated/torpedo.glb")
 const THICKNESS := Vector3(0.2, 0.2, 0.12)  ## Thicker than life, so it reads from above.
 
-var _state: MissileState
+var _state: TorpedoState
 var _model: Node3D = MODEL.instantiate()
 var _skins: Array[ShaderMaterial] = []
 
 
-func _init(state: MissileState) -> void:
+func _init(state: TorpedoState) -> void:
 	_state = state
 	_skins = HullSkin.dress(_model)
 	add_child(_model)

@@ -7,7 +7,7 @@ const KEEP := 20
 const MAX_BYTES := 100_000_000
 const ERROR_LIMIT := 200
 const STALL_USEC := 80_000
-const ORDER_FIELDS: Array[String] = ["tick", "turn", "thrust", "missile", "beam", "hyperspace", "transfer"]
+const ORDER_FIELDS: Array[String] = ["tick", "turn", "thrust", "torpedo", "beam", "hyperspace", "transfer"]
 
 var _file: FileAccess
 var _mutex := Mutex.new()
@@ -93,7 +93,7 @@ func event(kind: String, details: Dictionary = {}, severity: String = "INFO") ->
 
 ## Only the match thread touches order batches.
 func capture_orders(ship: String, orders: Orders) -> void:
-	var values: Array = [orders.turn, orders.thrust, orders.missile, orders.beam, orders.hyperspace, orders.transfer]
+	var values: Array = [orders.turn, orders.thrust, orders.torpedo, orders.beam, orders.hyperspace, orders.transfer]
 	if _last_orders.has(ship) and _last_orders[ship] == values:
 		return
 	_last_orders[ship] = values

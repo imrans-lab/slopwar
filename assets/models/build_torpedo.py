@@ -1,4 +1,4 @@
-"""Builds the missile, styled on an AIM-9L. tools/build.py runs this in Blender and gets missile.glb.
+"""Builds the torpedo, styled on an AIM-9L. tools/build.py runs this in Blender and gets torpedo.glb.
 
 Real proportions at 4 units per metre: 3.02 m long, 127 mm across, 630 mm fin span.
 The nose points along Blender +Y, which is Godot's forward (-Z) after export.
@@ -96,7 +96,7 @@ def build() -> None:
         slab("hanger", back, length, .030, .060, .077, mats["metal"])
         slab("hanger_top", back, length, .046, .077, .083, mats["metal"])
     slab("cable_cover", 1.62, .52, .016, .060, .069, mats["body"])
-    finish("missile", mats)
+    finish("torpedo", mats)
 
 
 build()

@@ -22,13 +22,13 @@ func _init(source: int, controls: Controls) -> void:
 	elif device == RIGHT_KEYS:
 		_column = Controls.Column.RIGHT_KEYS
 	if _controls != null:
-		for action: Controls.Action in [Controls.Action.MISSILE, Controls.Action.BEAM, Controls.Action.HYPERSPACE]:
+		for action: Controls.Action in [Controls.Action.TORPEDO, Controls.Action.BEAM, Controls.Action.HYPERSPACE]:
 			if _held(action):
 				_waiting_for_release.append(action)
 
 
 ## The device that asks to join with this event, or NO_DEVICE. Gamepads always join with A,
-## and each side of the keyboard with its missile key. On the start screen, bare arrows navigate.
+## and each side of the keyboard with its torpedo key. On the start screen, bare arrows navigate.
 static func joining_device(event: InputEvent, controls: Controls, start_screen: bool) -> int:
 	if not event.is_pressed() or event.is_echo():
 		return NO_DEVICE
@@ -39,22 +39,22 @@ static func joining_device(event: InputEvent, controls: Controls, start_screen: 
 		var key := key_event.physical_keycode as int
 		if start_screen and key in Controls.ARROW_KEYS and not key_event.shift_pressed:
 			return NO_DEVICE
-		if key == controls.code(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE):
+		if key == controls.code(Controls.Column.LEFT_KEYS, Controls.Action.TORPEDO):
 			return LEFT_KEYS
-		if key == controls.code(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE):
+		if key == controls.code(Controls.Column.RIGHT_KEYS, Controls.Action.TORPEDO):
 			return RIGHT_KEYS
 	return NO_DEVICE
 
 
 ## People see the screen for themselves. Only the computer uses these arguments.
-func read(_me: ShipState, _enemy: ShipState, _missiles: Array[MissileState]) -> Orders:
+func read(_me: ShipState, _enemy: ShipState, _torpedoes: Array[TorpedoState]) -> Orders:
 	var orders := Orders.new()
 	orders.turn = _strength(Controls.Action.TURN_RIGHT) - _strength(Controls.Action.TURN_LEFT)
 	if _column == Controls.Column.GAMEPAD:  # The D-pad steers as well, unless it was given another job.
 		orders.turn += float(_steers(JOY_BUTTON_DPAD_RIGHT)) - float(_steers(JOY_BUTTON_DPAD_LEFT))
 	orders.turn = clampf(orders.turn, -1.0, 1.0)
 	orders.thrust = _held(Controls.Action.THRUST)
-	orders.missile = _held_after_join(Controls.Action.MISSILE)
+	orders.torpedo = _held_after_join(Controls.Action.TORPEDO)
 	orders.beam = _held_after_join(Controls.Action.BEAM)
 	orders.hyperspace = _held_after_join(Controls.Action.HYPERSPACE)
 	var to_shield := _held(Controls.Action.TO_SHIELD)

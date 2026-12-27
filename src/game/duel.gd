@@ -1,6 +1,6 @@
 class_name Duel
 extends Node3D
-## One round: two ships, their missiles and the black hole, seen from straight above.
+## One round: two ships, their torpedoes and the black hole, seen from straight above.
 ## Until begin() is called it only shows the empty field.
 
 signal decided(winner: int)  ## 0 or 1, or -1 when both ships are lost.
@@ -18,7 +18,7 @@ const VOICES: Array[AudioStream] = [
 var _rules := DuelRules.new()
 var _pilots: Array[Pilot] = []
 var _copilots: Array[CoPilot] = []
-var _missile_views: Dictionary[MissileState, Missile] = {}
+var _torpedo_views: Dictionary[TorpedoState, Torpedo] = {}
 var _blasts: Array[Explosion] = []
 var _shots: Array[Dictionary] = []
 var _hits: Array[Dictionary] = []
@@ -46,8 +46,8 @@ func _ready() -> void:
 		var ship := _ships[i]
 		var state := ship.state
 		_rules.ships.append(state)
-		_shots.append({"beam": 0, "missile": 0})
-		_hits.append({"beam": 0, "missile": 0})
+		_shots.append({"beam": 0, "torpedo": 0})
+		_hits.append({"beam": 0, "torpedo": 0})
 		state.sounded.connect(func(label: String) -> void: _sound(label, ship.state.body.position, i))
 		state.logged.connect(func(kind: String, fields: Dictionary) -> void:
 			fields["ship"] = ship.letter
@@ -56,7 +56,7 @@ func _ready() -> void:
 			elif kind == "ship.hit" and fields["weapon"] != "bump" and fields["by"] != ship.letter:
 				_hits[1 - i][fields["weapon"]] += 1
 			_log.event(kind, fields))
-		state.fired_missile.connect(_launch_missile.bind(ship))
+		state.fired_torpedo.connect(_launch_torpedo.bind(ship))
 		state.left_hyperspace.connect(func() -> void:
 			_rules.leave_hyperspace(i)
 			_warnings.rearm_jump(i))
@@ -108,7 +108,7 @@ func _physics_process(delta: float) -> void:
 		if not ship.check_flight():
 			continue
 		var opponent := _rules.opponent(i)
-		var orders := _pilots[i].read(ship, opponent, _rules.missiles)
+		var orders := _pilots[i].read(ship, opponent, _rules.torpedoes)
 		var copilot := _active_copilot(i)
 		if copilot != null:
 			copilot.balance(orders, ship)
@@ -116,7 +116,7 @@ func _physics_process(delta: float) -> void:
 		_log.capture_orders(ship.letter, orders)
 	_rules.bump(_log_bump)
 	_rules.land_beams()
-	_update_missiles(delta)
+	_update_torpedoes(delta)
 	for ship in _ships:
 		if ship.state.is_dead and not ship.state.is_falling and ship.visible:
 			_explode(ship)
@@ -239,20 +239,20 @@ func _log_bump(a: String, b: String) -> void:
 	_log.event("ship.bump", {"ships": [a, b]})
 
 
-func _launch_missile(from: Ship) -> void:
-	var state := _rules.launch_missile(from.state)
-	var missile := Missile.new(state)
-	add_child(missile)
-	_missile_views[state] = missile
+func _launch_torpedo(from: Ship) -> void:
+	var state := _rules.launch_torpedo(from.state)
+	var torpedo := Torpedo.new(state)
+	add_child(torpedo)
+	_torpedo_views[state] = torpedo
 
 
-func _update_missiles(delta: float) -> void:
-	for missile: MissileState in _rules.missiles.duplicate():
-		if missile.advance(delta):
-			_sound("swallow", missile.body.position)
-		var view := _missile_views[missile]
-		if _rules.resolve_missile(missile):
-			_missile_views.erase(missile)
+func _update_torpedoes(delta: float) -> void:
+	for torpedo: TorpedoState in _rules.torpedoes.duplicate():
+		if torpedo.advance(delta):
+			_sound("swallow", torpedo.body.position)
+		var view := _torpedo_views[torpedo]
+		if _rules.resolve_torpedo(torpedo):
+			_torpedo_views.erase(torpedo)
 			view.queue_free()
 		else:
 			view.show_now()

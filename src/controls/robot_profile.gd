@@ -3,10 +3,10 @@ extends RefCounted
 ## A robot's skill preset and its adjustable dials. Each pilot owns its copy.
 
 enum Level { EASY, NORMAL, HARD, EXTREME }
-enum Weapon { BOTH, MISSILE, BEAM, NONE }
+enum Weapon { BOTH, TORPEDO, BEAM, NONE }
 
 const NAMES: Array[String] = ["Easy", "Normal", "Hard", "Extreme"]
-const WEAPONS: Array[String] = ["both", "missile", "beam", "none"]
+const WEAPONS: Array[String] = ["both", "torpedo", "beam", "none"]
 const MIN_PAUSE := 0
 const MAX_PAUSE := 1200  ## Ten seconds at the game's 120 Hz physics rate.
 
@@ -82,7 +82,7 @@ func apply_dials(changes: Dictionary) -> String:
 		match dial:
 			"weapon":
 				var choice := WEAPONS.find(value)
-				if choice < 0: return "weapon must be both, missile, beam or none"
+				if choice < 0: return "weapon must be both, torpedo, beam or none"
 				weapon = choice as Weapon
 			"dodge":
 				if not value is bool: return "dodge must be true or false"

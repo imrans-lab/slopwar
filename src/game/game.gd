@@ -757,8 +757,8 @@ func _refresh() -> void:
 	if paused:
 		var lines: Array[String] = ["Paused"]
 		var invitation := "press A  (keyboard: %s or %s)" % [
-			_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.MISSILE),
-			_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.MISSILE)]
+			_controls.label(Controls.Column.LEFT_KEYS, Controls.Action.TORPEDO),
+			_controls.label(Controls.Column.RIGHT_KEYS, Controls.Action.TORPEDO)]
 		for i in _pilots.size():
 			var level := _help.robot_level(i)
 			if _pilots[i] is ComputerPilot:

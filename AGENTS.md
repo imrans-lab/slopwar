@@ -24,5 +24,5 @@ Then follow the [contributor guide](CONTRIBUTOR.md) for the binary and test rule
 ## The game
 
 - Slopwar is an original homage to the 1985 Spacewar. Do not copy its code, art, sounds or manual text, and do not copy ships from films or shows.
-- Time slows near the black hole for ships and missiles, never for light.
-- Missiles are unguided.
+- Time slows near the black hole for ships and torpedoes, never for light.
+- Torpedoes are unguided.

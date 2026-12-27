@@ -1,9 +1,9 @@
-class_name MissileState
+class_name TorpedoState
 extends RefCounted
-## An unguided missile. Gravity bends its path and slows its time.
+## An unguided torpedo. Gravity bends its path and slows its time.
 
 const SPEED := 5.0  ## Faster than the ship that fired it.
-const LIFE := 9.0  ## In the missile's own seconds, like the next one.
+const LIFE := 9.0  ## In the torpedo's own seconds, like the next one.
 const ARMING_TIME := 0.5  ## Until then it cannot hit the ship that fired it.
 const DAMAGE := 4.0
 
@@ -19,7 +19,7 @@ func _init(space: Field, firing: ShipState) -> void:
 	body = launched_from(firing, firing.nose())
 
 
-## Where a missile fired along `nose` starts, and how fast.
+## Where a torpedo fired along `nose` starts, and how fast.
 static func launched_from(firing: ShipState, nose: Vector2) -> GravityWell.Body:
 	var start := firing.body
 	return GravityWell.Body.new(start.position + nose * ShipState.NOSE,

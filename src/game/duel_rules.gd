@@ -12,7 +12,7 @@ const UNDECIDED := -2
 
 var field := Field.new()
 var ships: Array[ShipState] = []
-var missiles: Array[MissileState] = []
+var torpedoes: Array[TorpedoState] = []
 var dice := RandomNumberGenerator.new()
 var winner := UNDECIDED
 var length := 0.0
@@ -37,8 +37,8 @@ func move_all(delta: float) -> void:
 		for ship in ships:
 			if ship.is_moving():
 				field.move(ship.body, delta / SUBSTEPS)
-		for missile in missiles:
-			field.move(missile.body, delta / SUBSTEPS)
+		for torpedo in torpedoes:
+			field.move(torpedo.body, delta / SUBSTEPS)
 
 
 ## Ships that touch trade their closing speed, and both shields pay for it.
@@ -69,21 +69,21 @@ func land_beams() -> void:
 		b.land_beam(a)
 
 
-func launch_missile(from: ShipState) -> MissileState:
-	var missile := MissileState.new(field, from)
-	missiles.append(missile)
-	return missile
+func launch_torpedo(from: ShipState) -> TorpedoState:
+	var torpedo := TorpedoState.new(field, from)
+	torpedoes.append(torpedo)
+	return torpedo
 
 
-func resolve_missile(missile: MissileState) -> bool:
-	var is_spent := missile.is_spent()
+func resolve_torpedo(torpedo: TorpedoState) -> bool:
+	var is_spent := torpedo.is_spent()
 	for ship in ships:
-		if not is_spent and ship.is_here() and missile.can_hit(ship) \
-				and missile.body.position.distance_to(ship.body.position) < HIT_RADIUS:
-			ship.damage(MissileState.DAMAGE, "missile", missile.fired_by.letter)
+		if not is_spent and ship.is_here() and torpedo.can_hit(ship) \
+				and torpedo.body.position.distance_to(ship.body.position) < HIT_RADIUS:
+			ship.damage(TorpedoState.DAMAGE, "torpedo", torpedo.fired_by.letter)
 			is_spent = true
 	if is_spent:
-		missiles.erase(missile)
+		torpedoes.erase(torpedo)
 	return is_spent
 
 
