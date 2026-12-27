@@ -7,7 +7,7 @@ const RIGHT_KEYS := -2
 const NO_DEVICE := -3
 const COMPUTER := -4
 const PRESSED := 0.2
-const TORPEDO_REARM := PRESSED / 2.0
+const TORPEDO_REARM := (0.30 - Controls.STICK_DEAD_ZONE) / (1.0 - Controls.STICK_DEAD_ZONE)
 
 var device: int  ## A gamepad number, LEFT_KEYS, RIGHT_KEYS or COMPUTER.
 var _controls: Controls
@@ -76,7 +76,7 @@ func read(_me: ShipState, _enemy: ShipState, _torpedoes: Array[TorpedoState]) ->
 
 func reset_torpedo_input() -> void:
 	_torpedo_presses = 0
-	_torpedo_down = _torpedo_strength() > TORPEDO_REARM
+	_torpedo_down = not _torpedo_released(_torpedo_strength())
 
 
 ## Count taps even when press and release arrive between two physics ticks.
@@ -106,11 +106,15 @@ func note_torpedo_input(event: InputEvent) -> void:
 
 func _update_torpedo_axis() -> void:
 	var strength := _torpedo_strength()
-	if strength <= TORPEDO_REARM:
+	if _torpedo_released(strength):
 		_torpedo_down = false
 	elif strength > PRESSED and not _torpedo_down:
 		_torpedo_down = true
 		_torpedo_presses += 1
+
+
+static func _torpedo_released(strength: float) -> bool:
+	return strength <= TORPEDO_REARM or is_equal_approx(strength, TORPEDO_REARM)
 
 
 func _torpedo_strength() -> float:
