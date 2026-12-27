@@ -16,6 +16,7 @@ const AIM_TRIES := 30
 const AIM_ERROR := 0.05
 const CLOSING_SPEED := 3.0
 const CRUISE_ENERGY := 20.0  ## Below this it saves energy instead of chasing.
+const REFILL_BELOW := 14.0
 
 var round_seed: int
 var profile: RobotProfile
@@ -105,7 +106,7 @@ func _steer(orders: Orders, me: ShipState, heading: float) -> void:
 func _choose_transfer(me: ShipState) -> int:
 	if _climb != Vector2.ZERO and me.energy < ShipState.JUMP_COST and me.shield > 4.0:
 		return -1  # A shield is no use inside the hole.
-	_transfer = FlightAssist.transfer(me, profile.shield_goal, profile.energy_reserve, _transfer)
+	_transfer = FlightAssist.transfer(me, profile.shield_goal, profile.energy_reserve, REFILL_BELOW, _transfer)
 	return _transfer
 
 

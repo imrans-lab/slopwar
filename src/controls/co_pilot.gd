@@ -5,6 +5,7 @@ extends RefCounted
 const FIRE_MODES: Array[String] = ["hold", "when_likely_hit"]
 const DEFAULT_GOAL := 24.0
 const DEFAULT_RESERVE := 10.0
+const REFILL_GAP := 4.0
 
 var allowed := false
 var active := false
@@ -56,7 +57,7 @@ func balance(orders: Orders, ship: ShipState) -> void:
 	if orders.manual_transfer:
 		_transfer = 0
 	else:
-		_transfer = FlightAssist.transfer(ship, _shield_goal, _energy_reserve, _transfer)
+		_transfer = FlightAssist.transfer(ship, _shield_goal, _energy_reserve, _shield_goal - REFILL_GAP, _transfer)
 		orders.transfer = _transfer
 
 
