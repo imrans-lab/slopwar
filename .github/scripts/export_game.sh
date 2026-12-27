@@ -47,6 +47,9 @@ if [[ -z "$library" ]]; then
 	touch src/steam_input/.gdignore
 fi
 mkdir -p "$(dirname "$out")"
+notices=build/NOTICES.txt
+"$GODOT" --headless --audio-driver Dummy --path . --script tools/write_notices.gd -- "$notices"
+test -s "$notices"
 "$GODOT" --headless --path . --import > build/import.log 2>&1 || { cat build/import.log; exit 1; }
 check_log build/import.log
 "$GODOT" --headless --path . "$export_flag" "$preset" "$out" > build/export.log 2>&1 || { cat build/export.log; exit 1; }
@@ -57,9 +60,6 @@ fi
 if [[ -n "$library" ]]; then
 	test -s "$library" # The desktop package includes support for Steam controllers.
 fi
-notices=build/NOTICES.txt
-"$GODOT" --headless --audio-driver Dummy --path . --script tools/write_notices.gd -- "$notices"
-test -s "$notices"
 case "$target" in
 Linux)
 	cp LICENSE "$notices" build/linux/
@@ -71,6 +71,11 @@ Windows|Web)
 	python -m zipfile -c "build/slopwar-${folder##*/}.zip" "$folder"
 	;;
 macOS) zip -q -j "$out" LICENSE "$notices" ;;
+Android)
+	# The export preset includes both files before Godot signs the APK.
+	unzip -p "$out" assets/LICENSE | cmp LICENSE -
+	unzip -p "$out" "assets/$notices" | cmp "$notices" -
+	;;
 esac
 if [[ "$target" == iOS ]]; then
 	if [[ "$RUNNER_OS" == macOS ]]; then
