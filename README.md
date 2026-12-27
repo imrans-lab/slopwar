@@ -5,7 +5,9 @@ not give anything back.
 
 ![Two ships firing torpedoes past the black hole](docs/play.webp)
 
-Slopwar is a homage to *Spacewar!* (MIT, PDP-1, 1962) and Bill Seiler's IBM PC *Spacewar* (1985).
+Slopwar is a vibe-coded homage to *Spacewar!* (MIT, PDP-1, 1962) and Bill Seiler's IBM PC *Spacewar* (1985).
+
+It is a new game. It uses no code, art or sound from any earlier Spacewar.
 
 ## Download
 
