@@ -122,7 +122,7 @@ static func key_code(event: InputEvent) -> int:
 
 
 ## How far a control is pressed, from 0 to 1.
-func strength(device: int, column: Column, action: Action) -> float:
+func strength(device: int, column: Column, action: Action, mask_menu_axis: bool = true) -> float:
 	var value := code(column, action)
 	if column != Column.GAMEPAD:
 		return float(not _menu_held.has(Vector2i(MENU_KEYBOARD, value)) and Input.is_physical_key_pressed(value as Key))
@@ -133,7 +133,7 @@ func strength(device: int, column: Column, action: Action) -> float:
 	var axis := ((value - AXIS) / 2) as JoyAxis
 	var position := Input.get_joy_axis(device, axis)
 	var control := Vector2i(device, axis)
-	if _menu_held_axes.has(control):
+	if mask_menu_axis and _menu_held_axes.has(control):
 		if absf(position) <= STICK_DEAD_ZONE:
 			_menu_held_axes.erase(control)
 		return 0.0

@@ -7,6 +7,7 @@ const RIGHT_KEYS := -2
 const NO_DEVICE := -3
 const COMPUTER := -4
 const PRESSED := 0.2
+const TORPEDO_REARM := PRESSED / 2.0
 
 var device: int  ## A gamepad number, LEFT_KEYS, RIGHT_KEYS or COMPUTER.
 var _controls: Controls
@@ -57,9 +58,12 @@ func read(_me: ShipState, _enemy: ShipState, _torpedoes: Array[TorpedoState]) ->
 		orders.turn += float(_steers(JOY_BUTTON_DPAD_RIGHT)) - float(_steers(JOY_BUTTON_DPAD_LEFT))
 	orders.turn = clampf(orders.turn, -1.0, 1.0)
 	orders.thrust = _held(Controls.Action.THRUST)
+	if _column == Controls.Column.GAMEPAD and _controls.code(_column, Controls.Action.TORPEDO) >= Controls.AXIS:
+		_update_torpedo_axis()
+	else:
+		_torpedo_down = _held(Controls.Action.TORPEDO)
 	orders.torpedo_presses = _torpedo_presses
 	_torpedo_presses = 0
-	_torpedo_down = _held(Controls.Action.TORPEDO)
 	orders.torpedo_held = _torpedo_down
 	orders.beam = _held_after_join(Controls.Action.BEAM)
 	orders.hyperspace = _held_after_join(Controls.Action.HYPERSPACE)
@@ -72,7 +76,7 @@ func read(_me: ShipState, _enemy: ShipState, _torpedoes: Array[TorpedoState]) ->
 
 func reset_torpedo_input() -> void:
 	_torpedo_presses = 0
-	_torpedo_down = _held(Controls.Action.TORPEDO)
+	_torpedo_down = _torpedo_strength() > TORPEDO_REARM
 
 
 ## Count taps even when press and release arrive between two physics ticks.
@@ -91,12 +95,27 @@ func note_torpedo_input(event: InputEvent) -> void:
 		var axis_code := Controls.AXIS + 2 * (event as InputEventJoypadMotion).axis
 		if bound != axis_code and bound != axis_code + 1:
 			return
-		down = _held(Controls.Action.TORPEDO)
+		_update_torpedo_axis()
+		return
 	else:
 		return
 	if down and not _torpedo_down:
 		_torpedo_presses += 1
 	_torpedo_down = down
+
+
+func _update_torpedo_axis() -> void:
+	var strength := _torpedo_strength()
+	if strength <= TORPEDO_REARM:
+		_torpedo_down = false
+	elif strength > PRESSED and not _torpedo_down:
+		_torpedo_down = true
+		_torpedo_presses += 1
+
+
+func _torpedo_strength() -> float:
+	# This latch handles menu-held triggers at its own release point.
+	return _controls.strength(device, _column, Controls.Action.TORPEDO, false)
 
 
 func _strength(action: Controls.Action) -> float:
