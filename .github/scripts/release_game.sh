@@ -13,15 +13,22 @@ mkdir -p build/release
 packages=()
 missing=()
 notices=build/release/NOTICES.txt
+release_exists=false
+if release_assets="$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null)"; then
+	release_exists=true
+fi
 for entry in Linux:linux.tar.gz Windows:windows.zip macOS:macos.zip Web:web.zip Android:android.apk; do
 	platform="${entry%%:*}"
 	suffix="${entry#*:}"
 	folder="build/artifacts/slopwar-$platform"
+	asset="slopwar-$tag-$suffix"
 	if [[ ! -s "$folder/slopwar-$suffix" || ! -s "$folder/NOTICES.txt" ]]; then
-		missing+=("$platform")
+		if ! grep -Fxq -- "$asset" <<< "$release_assets"; then
+			missing+=("$platform")
+		fi
 		continue
 	fi
-	package="build/release/slopwar-$tag-$suffix"
+	package="build/release/$asset"
 	cp "$folder/slopwar-$suffix" "$package"
 	packages+=("$package")
 	# Use the Android notices when available because the APK is distributed separately.
@@ -50,5 +57,10 @@ if (( ${#missing[@]} > 0 )); then
 	printf -- '- %s\n' "${missing[@]}" >> build/release/notes.md
 fi
 
-gh release create "$tag" "${packages[@]}" LICENSE "$notices" --verify-tag --prerelease \
-	--title "Slopwar $tag" --notes-file build/release/notes.md
+if [[ "$release_exists" == true ]]; then
+	gh release upload "$tag" "${packages[@]}" LICENSE "$notices" --clobber
+	gh release edit "$tag" --notes-file build/release/notes.md
+else
+	gh release create "$tag" "${packages[@]}" LICENSE "$notices" --verify-tag --prerelease \
+		--title "Slopwar $tag" --notes-file build/release/notes.md
+fi

@@ -45,11 +45,26 @@ fetch() { # name, checksum
 if [[ ! -e "$home/$template" ]]; then # Not restored from the cache.
 	mkdir -p "$home"
 	cd "$home"
+	templates="Godot_v$version-stable_export_templates.tpz"
 	fetch "$archive" "$sum"
-	unzip -q "$archive"
-	fetch "Godot_v$version-stable_export_templates.tpz" "$templates_sum"
-	unzip -q -j "Godot_v$version-stable_export_templates.tpz" "templates/$template"
-	rm "$archive" "Godot_v$version-stable_export_templates.tpz"
+	fetch "$templates" "$templates_sum"
+	if [[ "$RUNNER_OS" == Windows ]]; then
+		python - "$archive" "$templates" "$template" <<'PY'
+from pathlib import Path
+from sys import argv
+from zipfile import ZipFile
+
+editor, templates, name = argv[1:]
+with ZipFile(editor) as package:
+    package.extractall()
+with ZipFile(templates) as package:
+    Path(package.extract(f"templates/{name}")).replace(name)
+PY
+	else
+		unzip -q "$archive"
+		unzip -q -j "$templates" "templates/$template"
+	fi
+	rm "$archive" "$templates"
 fi
 mkdir -p "$template_dir/$version.stable"
 cp "$home/$template" "$template_dir/$version.stable/"
