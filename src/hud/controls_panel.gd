@@ -6,12 +6,13 @@ signal level_changed(seat: int, level: RobotProfile.Level)
 signal start_ship_changed(seat: int, step: int)
 signal agent_access_changed(enabled: bool)
 signal warning_voices_changed(enabled: bool)
+signal course_line_changed(enabled: bool)
 signal fullscreen_requested
 signal end_requested
 signal quit_requested
 signal closed(resume: bool)
 
-enum Row { ROBOT_A, ROBOT_B, AGENT, VOICES, FULLSCREEN, CONTROLS, END, QUIT }
+enum Row { ROBOT_A, ROBOT_B, AGENT, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT }
 
 const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Missile", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -33,6 +34,7 @@ var _agent_status := "Off"
 var _agent_address := ""
 var _agent_saved := true
 var _warning_voices := true
+var _course_line := false
 var _row := 0
 var _start_row := 0
 var _start_rows := 0
@@ -55,7 +57,7 @@ func setup(controls: Controls, levels: Array[RobotProfile.Level], desktop: bool,
 	if desktop:
 		_rows.append(Row.AGENT)
 	_start_rows = _rows.size()
-	_rows.append(Row.VOICES)
+	_rows.append_array([Row.VOICES, Row.COURSE_LINE])
 	if desktop:
 		_rows.append(Row.FULLSCREEN)
 	_rows.append_array([Row.CONTROLS, Row.END])
@@ -70,11 +72,12 @@ func show_agent_access(enabled: bool, status: String, address: String) -> void:
 	_refresh()
 
 
-func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool, warning_voices: bool) -> void:
+func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool, warning_voices: bool, course_line: bool) -> void:
 	_pilots = pilots
 	_in_match = in_match
 	_fullscreen = fullscreen
 	_warning_voices = warning_voices
+	_course_line = course_line
 	_refresh()
 
 
@@ -266,6 +269,8 @@ func _choose(step: int, confirm: bool) -> void:
 			agent_access_changed.emit(not _agent_enabled)
 		Row.VOICES:
 			warning_voices_changed.emit(not _warning_voices)
+		Row.COURSE_LINE:
+			course_line_changed.emit(not _course_line)
 		Row.FULLSCREEN:
 			fullscreen_requested.emit()
 		Row.CONTROLS:
@@ -320,6 +325,7 @@ func _row_text(row: Row) -> PackedStringArray:
 				status += ", not saved"
 			return ["Agent access", "< %s >" % status]
 		Row.VOICES: return ["Warning voices", "< On >" if _warning_voices else "< Off >"]
+		Row.COURSE_LINE: return ["Course line", "< On >" if _course_line else "< Off >"]
 		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
 		Row.CONTROLS: return ["Controls", "Change bindings"]
 		Row.END: return ["End match" if _in_match else "Clear seats", ""]

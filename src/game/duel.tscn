@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://assets/generated/ship_a.glb" id="4"]
 [ext_resource type="PackedScene" path="res://assets/generated/ship_b.glb" id="5"]
 [ext_resource type="Script" path="res://src/hud/energy_panel.gd" id="6"]
+[ext_resource type="Script" path="res://src/hud/course_line.gd" id="7"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -75,6 +76,14 @@ glow_colour = Color(1, 0.45, 0.12, 1)
 
 [node name="HUD" type="CanvasLayer" parent="."]
 visible = false
+
+[node name="CourseA" type="Node2D" parent="HUD"]
+visible = false
+script = ExtResource("7")
+
+[node name="CourseB" type="Node2D" parent="HUD"]
+visible = false
+script = ExtResource("7")
 
 [node name="PanelA" type="Control" parent="HUD"]
 offset_left = 48.0

@@ -1,6 +1,6 @@
 class_name WarningVoices
 extends RefCounted
-## Observes flight state to queue advice. The forecast moves its own body.
+## Observes flight state and course forecasts to queue advice.
 
 enum Line { JUMP, SHIELDS, ENERGY }
 
@@ -10,8 +10,6 @@ const ENERGY_LOW := 12.0
 const ENERGY_REARM := 16.0
 const SAFE_SECONDS := 2.0
 const MAX_WAIT := 1.5
-const FORECAST_SECONDS := 3.0
-const FORECAST_STEPS := 64
 const NONE := -1
 
 class Seat:
@@ -21,7 +19,6 @@ class Seat:
 	var is_robot := false
 
 var _seats: Array[Seat] = [Seat.new(), Seat.new()]
-var _coast := GravityWell.Body.new(Vector2.ZERO, Vector2.ZERO)
 
 
 func clear_pending() -> void:
@@ -34,7 +31,8 @@ func rearm_jump(index: int) -> void:
 	_seats[index].waiting[Line.JUMP] = -1.0
 
 
-func observe(ships: Array[ShipState], pilots: Array[Pilot], delta: float, enabled: bool) -> void:
+func observe(ships: Array[ShipState], pilots: Array[Pilot], courses: Array[CourseForecast.Result],
+		delta: float, enabled: bool) -> void:
 	for i in ships.size():
 		var seat := _seats[i]
 		var ship := ships[i]
@@ -42,9 +40,8 @@ func observe(ships: Array[ShipState], pilots: Array[Pilot], delta: float, enable
 			seat.waiting.fill(-1.0)
 			continue
 		seat.is_robot = pilots[i] is ComputerPilot
-		var can_coast := not seat.is_robot and not ship.jump.is_busy()
-		var will_fall := can_coast and _will_fall(ship)
-		seat.safe_seconds = seat.safe_seconds + delta if can_coast and not will_fall else 0.0
+		var will_fall := courses[i] == CourseForecast.Result.CAPTURED
+		seat.safe_seconds = seat.safe_seconds + delta if courses[i] == CourseForecast.Result.SAFE else 0.0
 		_update(seat, Line.JUMP, will_fall and ship.energy >= ShipState.JUMP_COST, seat.safe_seconds >= SAFE_SECONDS,
 			delta, enabled)
 		_update(seat, Line.SHIELDS, ship.shield < ShipState.LOW_SHIELD, ship.shield >= SHIELD_REARM, delta, enabled)
@@ -86,14 +83,3 @@ func take(alarm_finished: Array[bool], speaking: int, speaking_for_robot: bool) 
 			if waiting_on_alarm:
 				return NONE
 	return NONE
-
-
-func _will_fall(ship: ShipState) -> bool:
-	_coast.position = ship.body.position
-	_coast.velocity = ship.body.velocity
-	_coast.clock = 0.0
-	for step in FORECAST_STEPS:
-		ship.field.move(_coast, FORECAST_SECONDS / FORECAST_STEPS)
-		if ship.field.is_captured(_coast.position):
-			return true
-	return false

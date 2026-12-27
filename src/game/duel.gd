@@ -24,6 +24,8 @@ var _hits: Array[Dictionary] = []
 var _time := 0.0
 var _log: SessionLog
 var _warnings := WarningVoices.new()
+var _forecast := CourseForecast.new()
+var _course_line_enabled := false
 var _voices_enabled := true
 var _speaking := WarningVoices.NONE
 var _speaking_for_robot := false
@@ -34,6 +36,7 @@ var _alarm_started: Array[bool] = [false, false]
 @onready var _hole: ShaderMaterial = ($BlackHole as MeshInstance3D).material_override
 @onready var _ships: Array[Ship] = [$ShipA, $ShipB]
 @onready var _panels: Array[EnergyPanel] = [$HUD/PanelA, $HUD/PanelB]
+@onready var _course_lines: Array[CourseLine] = [$HUD/CourseA, $HUD/CourseB]
 @onready var _speech: AudioStreamPlayer = $WarningVoice
 
 
@@ -125,7 +128,34 @@ func _physics_process(delta: float) -> void:
 		for ship in _rules.ships:
 			states.append(ship.log_state())
 		_log.checkpoint(states, ship_pools())
-	_update_warning_voices(delta)
+	_update_warning_voices(delta, _update_courses())
+
+
+func set_course_line(enabled: bool) -> void:
+	_course_line_enabled = enabled
+	if enabled and not _pilots.is_empty():
+		_update_courses()
+	elif not enabled:
+		for line in _course_lines:
+			line.hide()
+
+
+func _update_courses() -> Array[CourseForecast.Result]:
+	var courses: Array[CourseForecast.Result] = []
+	for i in _rules.ships.size():
+		var ship := _rules.ships[i]
+		var pilot := _pilots[i]
+		var result := CourseForecast.Result.UNAVAILABLE
+		if pilot != null and not pilot is ComputerPilot and not ship.is_dead and not ship.jump.is_busy():
+			result = _forecast.follow(ship, _course_line_enabled)
+		courses.append(result)
+		if _course_line_enabled:
+			var line := _course_lines[i]
+			if result == CourseForecast.Result.UNAVAILABLE:
+				line.hide()
+			else:
+				line.show_course(_camera, _forecast.points, _ships[i].glow_colour, result == CourseForecast.Result.CAPTURED)
+	return courses
 
 
 func set_warning_voices(enabled: bool) -> void:
@@ -135,14 +165,14 @@ func set_warning_voices(enabled: bool) -> void:
 		_warnings.clear_pending()
 
 
-func _update_warning_voices(delta: float) -> void:
+func _update_warning_voices(delta: float, courses: Array[CourseForecast.Result]) -> void:
 	var alarm_finished: Array[bool] = []
 	for i in _rules.ships.size():
 		if _rules.ships[i].shield >= WarningVoices.SHIELD_REARM:
 			_alarm_started[i] = false
 			_first_alarms[i] = null
 		alarm_finished.append(_alarm_started[i] and not is_instance_valid(_first_alarms[i]))
-	_warnings.observe(_rules.ships, _pilots, delta, _voices_enabled)
+	_warnings.observe(_rules.ships, _pilots, courses, delta, _voices_enabled)
 	if not _voices_enabled:
 		return
 	if _speech.playing:

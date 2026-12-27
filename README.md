@@ -50,6 +50,8 @@ requires a second confirmation.
   and they also get a jump warning if their course would take them into the black hole.
   The voices work offline. Turn them off in Options under **Warning voices**.
   The game saves this choice.
+- Turn on **Course line** in Options to show where human-flown ships will coast over the next
+  three seconds. A red line ends at the black hole. This setting is off by default and is saved.
 
 ### Steam Controller
 

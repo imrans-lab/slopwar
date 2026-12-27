@@ -17,6 +17,7 @@ var _pilots: Array[Pilot] = [null, null]
 var _controls := Controls.new()
 var _settings := ConfigFile.new()
 var _warning_voices := true
+var _course_line := false
 var _robot_levels: Array[RobotProfile.Level] = [RobotProfile.Level.NORMAL, RobotProfile.Level.NORMAL]
 var _score: Array[int] = [0, 0]
 var _match_round := 0
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_controls.load_saved()
 	_load_robot_levels()
 	_warning_voices = _settings.get_value("audio", "warning_voices", true) != false
+	_course_line = _settings.get_value("display", "course_line", false) == true
 	var screen := Vector2i.ZERO if DisplayServer.get_name() == "headless" else DisplayServer.screen_get_size()
 	_log.event("session.start", {"version": ProjectSettings.get_setting("application/config/version", ""),
 		"godot": Engine.get_version_info()["string"], "system": OS.get_name(),
@@ -68,6 +70,7 @@ func _ready() -> void:
 	_help.level_changed.connect(_set_robot_level)
 	_help.start_ship_changed.connect(_change_start_ship)
 	_help.warning_voices_changed.connect(_set_warning_voices)
+	_help.course_line_changed.connect(_set_course_line)
 	_help.closed.connect(_close_options)
 	_help.fullscreen_requested.connect(_toggle_fullscreen)
 	_help.end_requested.connect(_end_from_options)
@@ -378,6 +381,16 @@ func _set_warning_voices(enabled: bool) -> void:
 	_refresh()
 
 
+func _set_course_line(enabled: bool) -> void:
+	var before := _course_line
+	_course_line = enabled
+	_duel.set_course_line(enabled)
+	_settings.set_value("display", "course_line", enabled)
+	_save_settings()
+	_log_setting("Course line", before, enabled)
+	_refresh()
+
+
 func _log_setting(setting: String, before: Variant, after: Variant) -> void:
 	if before != after:
 		_log.event("setting.changed", {"name": setting, "old": before, "new": after})
@@ -646,6 +659,7 @@ func _replace_duel(reason: String = "lobby") -> void:
 	_duel = DUEL.instantiate()
 	add_child(_duel)
 	_duel.set_warning_voices(_warning_voices)
+	_duel.set_course_line(_course_line)
 
 
 func _next_round() -> void:
@@ -679,7 +693,7 @@ func _refresh() -> void:
 	_title.visible = not _is_playing
 	_help.visible = _help.is_editing or not _is_playing
 	_message.visible = not _help.is_editing
-	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices)
+	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices, _course_line)
 	_score_label.visible = _is_playing
 	_score_label.text = "%d  –  %d" % _score
 	_message.text = _round_result_text if _is_playing else _start_notice
