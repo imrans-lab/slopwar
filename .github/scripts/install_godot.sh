@@ -35,7 +35,11 @@ template="${1:-$template}"
 
 fetch() { # name, checksum
 	curl --fail --silent --show-error --location --retry 3 --output "$1" "$base/$1"
-	echo "$2  $1" | shasum -a 512 -c -
+	local checksum=(sha512sum)
+	if ! command -v sha512sum >/dev/null; then
+		checksum=(shasum -a 512)
+	fi
+	printf '%s  %s\n' "$2" "$1" | "${checksum[@]}" -c -
 }
 
 if [[ ! -e "$home/$template" ]]; then # Not restored from the cache.
