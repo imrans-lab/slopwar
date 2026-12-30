@@ -1,7 +1,6 @@
 class_name ShipState
 extends RefCounted
 ## Flight, weapons, shield and energy on the ship's own clock.
-## Costs, damage, recharge and the alarm level follow the manual of the 1985 Spacewar.
 
 signal fired_torpedo
 signal sounded(label: String)
@@ -13,27 +12,20 @@ const FULL_POOL := 64.0
 const START_SHIELD := 32.0
 const START_ENERGY := 48.0
 const LOW_SHIELD := 16.0
-const RECHARGE := 0.5  ## Energy per second.
 const TRANSFER := 10.0  ## Units moved per second.
 const TURN_RATE := 3.2  ## Radians per second.
 const THRUST := 4.0
 const THRUST_COST := 2.0  ## Energy per second.
-const BEAM_COST := 1.0
 const JUMP_COST := 8.0
-const TORPEDO_COST := 0.5
-const TORPEDO_RACK := 8
-const TORPEDO_RELOAD := 2.0
 const TORPEDO_SPACING := 0.15  ## Ship's time between an agent's presses.
-const BEAM_RELOAD := 1.0
-const BEAM_DAMAGE := 2.0
 const BEAM_TIME := 0.5  ## Distant time, because light is not slowed.
 const SHIELD_RADIUS := 1.5
-const BEAM_RANGE := 45.0
 const BUBBLE_TIME := 0.7
 const ALARM_GAP := 1.3
 const URGENT_GAP := 0.8  ## At zero shield, when the next hit is fatal.
 
 var letter: String
+var profile: ShipProfile
 var field: Field
 var body: GravityWell.Body
 var shield := START_SHIELD
@@ -45,7 +37,7 @@ var is_falling := false
 var lost_to := ""
 var jump := JumpState.new()
 var thrusting := false
-var torpedoes := TORPEDO_RACK
+var torpedoes: int
 var _jump_held := false
 var _torpedo_held := false
 var _torpedo_reload_at := 0.0
@@ -55,18 +47,22 @@ var _alarm_at := 0.0
 var _alarms_left := 0  ## A few alarms per scare, so nobody learns to ignore them.
 var _was_low := false
 var beam_left := 0.0
+var beam_held := false
+var _beam_fired := false
 var _beam_landed := false
 var bubble_left := 0.0
 
 
-func _init(ship_letter: String) -> void:
+func _init(ship_letter: String, hull: ShipProfile.Kind = ShipProfile.Kind.LANCE) -> void:
 	letter = ship_letter
+	profile = ShipProfile.new(hull)
+	torpedoes = profile.torpedo_rack
 
 
 func launch(space: Field, at: Vector2, velocity: Vector2) -> void:
 	field = space
 	body = GravityWell.Body.new(at, velocity)
-	facing = velocity.angle()
+	facing = velocity.angle() if space.has_hole() else (-at).angle()
 
 
 func nose() -> Vector2:
@@ -96,17 +92,19 @@ func check_flight() -> bool:
 	if not jump.is_busy() and field.is_captured(body.position):
 		fall()
 		return false
-	if torpedoes < TORPEDO_RACK and body.clock >= _torpedo_reload_at:
-		torpedoes = TORPEDO_RACK
+	if torpedoes < profile.torpedo_rack and body.clock >= _torpedo_reload_at:
+		torpedoes = profile.torpedo_rack
 	return true
 
 
 func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipState = null) -> void:
 	var own := delta * (1.0 if jump.is_away() else field.well.rate(body.position))
 	beam_left -= delta
+	beam_held = false
+	_beam_fired = false
 	bubble_left -= delta
 	thrusting = false
-	energy = minf(energy + RECHARGE * own, FULL_POOL)
+	energy = minf(energy + profile.recharge * own, FULL_POOL)
 	_transfer(orders.transfer, own)
 	_warn()
 	if jump.advance(delta):
@@ -133,6 +131,7 @@ func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipStat
 	for tap in orders.torpedo_presses:
 		if not _try_torpedo(false):
 			break
+	beam_held = orders.beam and energy >= profile.beam_cost
 	if orders.beam and is_beam_ready():
 		_fire_beam(false)
 	# Respect manual shots before checking how much energy is left for assisted weapons.
@@ -145,15 +144,17 @@ func fly(orders: Orders, delta: float, copilot: CoPilot = null, target: ShipStat
 	if can_assist and not orders.beam and copilot.wants_beam(self, target):
 		orders.assisted_beam = true
 	if orders.assisted_beam and is_beam_ready():
+		beam_held = true
 		_fire_beam(true)
 
 
 func _try_torpedo(assisted: bool) -> bool:
 	if not is_torpedo_ready():
 		return false
-	energy -= TORPEDO_COST
-	torpedoes -= 1
-	_torpedo_reload_at = body.clock + TORPEDO_RELOAD
+	energy -= profile.torpedo_cost
+	if profile.torpedo_rack > 0:
+		torpedoes -= 1
+		_torpedo_reload_at = body.clock + profile.torpedo_reload
 	if assisted:
 		_assisted_torpedo_at = body.clock + TORPEDO_SPACING
 	fired_torpedo.emit()
@@ -162,9 +163,10 @@ func _try_torpedo(assisted: bool) -> bool:
 
 
 func _fire_beam(assisted: bool) -> void:
-	energy -= BEAM_COST
-	_beam_at = body.clock + BEAM_RELOAD
-	beam_left = BEAM_TIME
+	energy -= profile.beam_cost
+	_beam_at = body.clock + profile.beam_reload
+	beam_left = profile.beam_reload if profile.continuous_beam else BEAM_TIME
+	_beam_fired = true
 	_beam_landed = false
 	_shot("beam", assisted)
 
@@ -178,11 +180,13 @@ func _shot(weapon: String, assisted: bool) -> void:
 
 
 func is_torpedo_ready() -> bool:
-	return torpedoes > 0 and energy >= TORPEDO_COST
+	return (profile.torpedo_rack == 0 or torpedoes > 0) and energy >= profile.torpedo_cost
 
 
 func is_beam_ready() -> bool:
-	return body.clock >= _beam_at and energy >= BEAM_COST
+	# Keep the exact short cadence when two half-ticks leave clock just below a reload boundary.
+	var clock := body.clock + (0.000001 if profile.continuous_beam else 0.0)
+	return clock >= _beam_at and energy >= profile.beam_cost
 
 
 func _transfer(way: int, own: float) -> void:
@@ -223,7 +227,7 @@ func damage(amount: float, weapon: String, by: String) -> void:
 		is_dead = true
 		sounded.emit("explode_" + letter)
 	else:
-		shield = maxf(0.0, shield - amount)
+		shield = maxf(0.0, shield - amount * profile.shield_loss)
 		bubble_left = BUBBLE_TIME
 		_alarms_left = maxi(_alarms_left, 1)
 	logged.emit("ship.hit", {"by": by, "weapon": weapon, "shield": shield})
@@ -240,22 +244,27 @@ func fall() -> void:
 	logged.emit("ship.lost", {"cause": lost_to})
 
 
+func beam_active() -> bool:
+	return not is_dead and (beam_left > 0.0 or (profile.continuous_beam and beam_held))
+
+
 func beam_starts_inside_horizon(start: Vector2) -> bool:
-	return start.length_squared() < Field.HORIZON * Field.HORIZON
+	return field.has_hole() and start.length_squared() < Field.HORIZON * Field.HORIZON
 
 
 ## How far a beam outside the horizon reaches: to the target's shield, the hole, or off the screen.
 func beam_reach(start: Vector2, target: ShipState) -> float:
-	var far := start + nose() * BEAM_RANGE
+	var far := start + nose() * profile.beam_range
 	var part := 1.0
-	var hole := Geometry2D.segment_intersects_circle(start, far, Vector2.ZERO, Field.HORIZON)
-	if hole >= 0.0:
-		part = hole
+	if field.has_hole():
+		var hole := Geometry2D.segment_intersects_circle(start, far, Vector2.ZERO, Field.HORIZON)
+		if hole >= 0.0:
+			part = hole
 	if target.is_here():
 		var hit := _beam_hit(start, far, target)
 		if hit >= 0.0:
 			part = minf(part, hit)
-	return part * BEAM_RANGE
+	return part * profile.beam_range
 
 
 func _beam_hit(start: Vector2, far: Vector2, target: ShipState) -> float:
@@ -270,7 +279,7 @@ func _beam_hit(start: Vector2, far: Vector2, target: ShipState) -> float:
 func beam_hits(target: ShipState) -> bool:
 	if is_dead or beam_left <= 0.0 or _beam_landed or not target.is_here():
 		return false
-	return beam_would_hit(target)
+	return (not profile.continuous_beam or _beam_fired) and beam_would_hit(target)
 
 
 func beam_would_hit(target: ShipState) -> bool:
@@ -278,13 +287,16 @@ func beam_would_hit(target: ShipState) -> bool:
 	if beam_starts_inside_horizon(start):
 		return false
 	var reach := beam_reach(start, target)
+	if profile.continuous_beam:
+		var hit := _beam_hit(start, start + nose() * profile.beam_range, target)
+		return hit >= 0.0 and hit * profile.beam_range <= reach
 	return _beam_hit(start, start + nose() * reach * 1.001, target) >= 0.0
 
 
 ## A beam does its damage once, the first time it touches.
 func land_beam(target: ShipState) -> void:
 	_beam_landed = true
-	target.damage(BEAM_DAMAGE, "beam", letter)
+	target.damage(profile.beam_damage, "beam", letter)
 
 
 class JumpState:

@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // Light is traced through a Schwarzschild hole. Its shadow looks 2.6 times wider
 // than its true radius, so the hole is scaled to make the shadow edge the gameplay horizon.
 
+uniform bool show_hole = true;
 uniform float horizon = 2.6;
 uniform float time = 0.0;
 uniform float disk_light = 1.0;
@@ -76,11 +77,9 @@ void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
 }
 
-void fragment() {
-	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, .5, 1.0);
-	vec3 v = normalize((INV_VIEW_MATRIX * vec4(view.xyz / view.w, 0.0)).xyz);
+vec4 lens(vec3 v, vec3 camera) {
 	float unit = horizon / SHADOW;
-	vec3 p = CAMERA_POSITION_WORLD / unit;
+	vec3 p = camera / unit;
 	vec3 twist = cross(p, v);
 	float h2 = dot(twist, twist);
 	vec3 glow = vec3(0.0);
@@ -101,10 +100,17 @@ void fragment() {
 		p = q;
 	}
 	if (!swallowed) glow += starfield(normalize(v)) * clear;
-	ALBEDO = glow;
+	return vec4(glow, swallowed && clear > .5 ? 1.0 : 0.0);
+}
+
+void fragment() {
+	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, .5, 1.0);
+	vec3 v = normalize((INV_VIEW_MATRIX * vec4(view.xyz / view.w, 0.0)).xyz);
+	vec4 background = show_hole ? lens(v, CAMERA_POSITION_WORLD) : vec4(starfield(v), 0.0);
+	ALBEDO = background.rgb;
 	// The shadow hides ships that pass behind it; everything else stays at infinity.
 	DEPTH = 0.0;
-	if (swallowed && clear > .5) {
+	if (background.a > 0.0) {
 		// Placed at the far side of the hole, so nothing passing over the front is clipped.
 		vec4 back = VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0);
 		back.z -= horizon;

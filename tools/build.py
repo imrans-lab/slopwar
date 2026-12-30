@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GENERATED = ROOT / "assets/generated"
-MODELS = ("ship_a", "ship_b")
+MODELS = ("ship_a", "ship_b", "ship_c")
 # How each system names and links the library. The names match steam_input.gdextension.
 NATIVE = {
     "Linux": ("libsteam_input.so", ["-shared", "-fPIC"]),

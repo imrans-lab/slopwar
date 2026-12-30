@@ -17,6 +17,8 @@ var _pilots: Array[Pilot] = [null, null]
 var _copilots: Array[CoPilot] = [CoPilot.new(), CoPilot.new()]
 var _controls := Controls.new()
 var _settings := ConfigFile.new()
+var _map := Field.Map.BLACK_HOLE
+var _hulls: Array[ShipProfile.Kind] = [ShipProfile.Kind.LANCE, ShipProfile.Kind.BASTION]
 var _warning_voices := true
 var _course_line := false
 var _robot_levels: Array[RobotProfile.Level] = [RobotProfile.Level.NORMAL, RobotProfile.Level.NORMAL]
@@ -67,8 +69,10 @@ func _ready() -> void:
 		_on_joy_connection_changed(device, true)
 	_controls.changed.connect(_record_controls)
 	var desktop := OS.has_feature("pc") and not OS.has_feature("web")
-	_help.setup(_controls, _robot_levels, _copilots, desktop, not OS.has_feature("web") and not OS.has_feature("ios"))
+	_help.setup(_controls, _robot_levels, _copilots, _hulls, desktop, not OS.has_feature("web") and not OS.has_feature("ios"))
 	_help.level_changed.connect(_set_robot_level)
+	_help.map_changed.connect(_set_map)
+	_help.hull_changed.connect(_set_hull)
 	_help.start_ship_changed.connect(_change_start_ship)
 	_help.warning_voices_changed.connect(_set_warning_voices)
 	_help.course_line_changed.connect(_set_course_line)
@@ -82,7 +86,7 @@ func _ready() -> void:
 		if _settings.get_value("agent", "enabled", false) == true:
 			_apply_agent_access(true)
 	_show_lobby()
-	_duel.warm_torpedo_effects()
+	_duel.warm_weapon_effects()
 
 
 func _exit_tree() -> void:
@@ -381,6 +385,18 @@ func _set_agent_access(enabled: bool) -> void:
 	_refresh()
 
 
+func _set_hull(seat: int, hull: ShipProfile.Kind) -> void:
+	_log_setting("hull_%s" % "ab"[seat], ShipProfile.NAMES[_hulls[seat]], ShipProfile.NAMES[hull])
+	_hulls[seat] = hull
+
+
+func _set_map(layout: Field.Map) -> void:
+	_log_setting("map", Field.MAP_NAMES[_map], Field.MAP_NAMES[layout])
+	_map = layout
+	_duel.set_map(_map)
+	_help.show_map(_map)
+
+
 func _set_warning_voices(enabled: bool) -> void:
 	var before := _warning_voices
 	_warning_voices = enabled
@@ -543,7 +559,7 @@ func _match_status() -> Dictionary:
 		ships = _duel.ship_pools()
 	for i in _pilots.size():
 		if not _is_playing:
-			ships.append({"ship": "ab"[i], "energy": null, "shield": null})
+			ships.append({"ship": "ab"[i], "type": ShipProfile.NAMES[_hulls[i]], "energy": null, "shield": null})
 		var pilot := _pilots[i]
 		var robot := pilot as ComputerPilot
 		ships[i]["pilot"] = "empty" if pilot == null else ("robot" if robot != null else "person")
@@ -553,7 +569,7 @@ func _match_status() -> Dictionary:
 			ships[i]["robot_dials"] = robot.profile.dials()
 	var state := "paused" if get_tree().paused else "playing"
 	return {"state": state if _is_playing else "lobby", "score": _score.duplicate(), "ships": ships,
-		"round": _match_round, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
+		"map": Field.MAP_NAMES[_map], "round": _match_round, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
 
 
 ## Gives the device the selected free seat, or the first open one.
@@ -717,7 +733,9 @@ func _replace_duel(reason: String = "lobby") -> void:
 		_duel.finish(reason)
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
+	_duel.set_hulls(_hulls)
 	add_child(_duel)
+	_duel.set_map(_map)
 	_duel.set_warning_voices(_warning_voices)
 	_duel.set_course_line(_course_line)
 
@@ -749,6 +767,8 @@ func _on_decided(winner: int) -> void:
 	var ships: Array[Dictionary] = _round_report["ships"]
 	_round_report["winner"] = _duel.add_verdict(ships)
 	_round_result_text = "Both ships lost" if winner < 0 else "%s wins the round" % NAMES[winner]
+	if _duel.timed_out():
+		_round_result_text = "Draw: time limit"
 	_refresh()
 	var finished := _duel
 	await get_tree().create_timer(NEXT_ROUND_DELAY, false).timeout

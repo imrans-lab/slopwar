@@ -3,6 +3,8 @@ extends PanelContainer
 ## The start screen, Options and the control bindings page.
 
 signal level_changed(seat: int, level: RobotProfile.Level)
+signal map_changed(layout: Field.Map)
+signal hull_changed(seat: int, hull: ShipProfile.Kind)
 signal start_ship_changed(seat: int, step: int)
 signal agent_access_changed(enabled: bool)
 signal warning_voices_changed(enabled: bool)
@@ -13,7 +15,7 @@ signal end_requested
 signal quit_requested
 signal closed(resume: bool)
 
-enum Row { ROBOT_A, ROBOT_B, AGENT, COPILOT_A, COPILOT_B, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT }
+enum Row { ROBOT_A, ROBOT_B, AGENT, COPILOT_A, COPILOT_B, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT, MAP, TYPE_A, TYPE_B }
 
 const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Torpedo", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -26,6 +28,7 @@ const STICK_REST := 0.3
 var is_editing := false
 var _controls: Controls
 var _levels: Array[RobotProfile.Level]
+var _hulls: Array[ShipProfile.Kind]
 var _copilots: Array[CoPilot]
 var _pilots: Array[Pilot] = []
 var _rows: Array[Row] = []
@@ -39,7 +42,8 @@ var _warning_voices := true
 var _course_line := false
 var _row := 0
 var _start_row := 0
-var _start_rows := 0
+var _start_rows: Array[Row] = []
+var _map := Field.Map.BLACK_HOLE
 var _action := 0
 var _column := Controls.Column.GAMEPAD
 var _gamepad := -1
@@ -52,14 +56,16 @@ var _left_sticks_pushed: Dictionary[int, bool] = {}
 @onready var _text: RichTextLabel = $Controls
 
 
-func setup(controls: Controls, levels: Array[RobotProfile.Level], copilots: Array[CoPilot], desktop: bool, can_quit: bool) -> void:
+func setup(controls: Controls, levels: Array[RobotProfile.Level], copilots: Array[CoPilot], hulls: Array[ShipProfile.Kind], desktop: bool, can_quit: bool) -> void:
 	_controls = controls
 	_levels = levels
 	_copilots = copilots
+	_hulls = hulls
 	_rows.assign([Row.ROBOT_A, Row.ROBOT_B])
 	if desktop:
 		_rows.append_array([Row.AGENT, Row.COPILOT_A, Row.COPILOT_B])
-	_start_rows = _rows.size()
+	_start_rows.assign(_rows)
+	_start_rows.append_array([Row.MAP, Row.TYPE_A, Row.TYPE_B])
 	_rows.append_array([Row.VOICES, Row.COURSE_LINE])
 	if desktop:
 		_rows.append(Row.FULLSCREEN)
@@ -84,13 +90,21 @@ func show_state(pilots: Array[Pilot], in_match: bool, fullscreen: bool, warning_
 	_refresh()
 
 
+func show_map(layout: Field.Map) -> void:
+	_map = layout
+	_refresh()
+
+
 func robot_level(seat: int) -> String:
 	var robot := _robot(seat)
 	return robot.profile.label() if robot != null else RobotProfile.NAMES[_levels[seat]]
 
 
 func start_seat() -> int:
-	return _start_row if _start_row < _levels.size() else -1
+	if _start_row < _levels.size():
+		return _start_row
+	var row := _start_rows[_start_row]
+	return int(row) - Row.TYPE_A if row == Row.TYPE_A or row == Row.TYPE_B else -1
 
 
 func reset_start() -> void:
@@ -180,11 +194,11 @@ func start_stick_direction(device: int) -> Vector2i:
 
 func move_at_start(direction: Vector2i) -> void:
 	if direction.y != 0:
-		_start_row = posmod(_start_row + direction.y, _start_rows)
+		_start_row = posmod(_start_row + direction.y, _start_rows.size())
 	elif _start_row < _levels.size():
 		start_ship_changed.emit(_start_row, direction.x)
 	else:
-		_choose(_rows[_start_row], direction.x, false)
+		_choose(_start_rows[_start_row], direction.x, false)
 	_refresh()
 
 
@@ -286,6 +300,12 @@ func _choose(row: Row, step: int, confirm: bool) -> void:
 			var level := robot.profile.level if robot != null else _levels[seat]
 			level = posmod(level + (-1 if step < 0 else 1), RobotProfile.NAMES.size()) as RobotProfile.Level
 			level_changed.emit(seat, level)
+		Row.TYPE_A, Row.TYPE_B:
+			var seat := int(row) - Row.TYPE_A
+			var hull := posmod(_hulls[seat] + step, ShipProfile.NAMES.size()) as ShipProfile.Kind
+			hull_changed.emit(seat, hull)
+		Row.MAP:
+			map_changed.emit(posmod(_map + step, Field.MAP_NAMES.size()) as Field.Map)
 		Row.AGENT:
 			agent_access_changed.emit(not _agent_enabled)
 		Row.COPILOT_A, Row.COPILOT_B:
@@ -351,6 +371,10 @@ func _row_text(row: Row) -> PackedStringArray:
 		Row.COPILOT_A, Row.COPILOT_B:
 			var seat := int(row) - Row.COPILOT_A
 			return ["Co-pilot %s" % "AB"[seat], "< On >" if _copilots[seat].allowed else "< Off >"]
+		Row.TYPE_A, Row.TYPE_B:
+			var seat := int(row) - Row.TYPE_A
+			return ["Ship %s type" % "AB"[seat], "< %s >" % ShipProfile.NAMES[_hulls[seat]]]
+		Row.MAP: return ["Map", "< %s >" % Field.MAP_NAMES[_map]]
 		Row.VOICES: return ["Warning voices", "< On >" if _warning_voices else "< Off >"]
 		Row.COURSE_LINE: return ["Course line", "< On >" if _course_line else "< Off >"]
 		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
@@ -381,8 +405,8 @@ func _refresh() -> void:
 
 func _show_start() -> void:
 	var cells := ""
-	for i in _start_rows:
-		var words := _start_ship(i) if i < _levels.size() else _row_text(_rows[i])
+	for i in _start_rows.size():
+		var words := _start_ship(i) if i < _levels.size() else _row_text(_start_rows[i])
 		var cell := CHOSEN_CELL if i == _start_row else CELL
 		cells += cell % words[0] + cell % words[1]
 	var join_keys := "%s or %s" % [

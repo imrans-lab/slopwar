@@ -19,6 +19,8 @@ static func transfer(ship: ShipState, goal: float, reserve: float, refill_below:
 
 
 static func beam_path_clear(ship: ShipState, target: ShipState) -> bool:
+	if not ship.field.has_hole():
+		return true
 	var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, ship.body.position, target.body.position)
 	return nearest.length() > Field.HORIZON * 1.1
 
@@ -28,6 +30,8 @@ static func torpedo_would_hit(ship: ShipState, target: ShipState, nose: Vector2)
 	var prey := GravityWell.Body.new(target.body.position, target.body.velocity)
 	for step in AIM_LOOKS:
 		ship.field.move(shot, LOOK)
+		if shot.clock > ship.profile.torpedo_life:
+			break
 		ship.field.move(prey, LOOK)
 		if shot.position.distance_to(prey.position) < DuelRules.HIT_RADIUS:
 			return true

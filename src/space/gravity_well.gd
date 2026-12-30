@@ -18,10 +18,14 @@ func _init(horizon_radius: float, gravity_strength: float, fastest: float) -> vo
 
 
 func rate(position: Vector2) -> float:
+	if horizon == 0.0:
+		return 1.0
 	return maxf(0.0, 1.0 - horizon / maxf(position.length(), horizon))
 
 
 func acceleration(position: Vector2) -> Vector2:
+	if strength == 0.0:
+		return Vector2.ZERO
 	return -position * strength / pow(maxf(position.length(), horizon), 3.0)
 
 
@@ -32,6 +36,11 @@ func apoapsis_speed(nearest: float, farthest: float) -> float:
 
 ## Moves a body through `delta` seconds of distant time.
 func advance(body: Body, delta: float) -> void:
+	if horizon == 0.0 and strength == 0.0:
+		body.position += body.velocity * delta
+		body.velocity = body.velocity.limit_length(top_speed)
+		body.clock += delta
+		return
 	var own := delta * rate(body.position)
 	body.velocity += acceleration(body.position) * own * 0.5
 	body.position += body.velocity * own

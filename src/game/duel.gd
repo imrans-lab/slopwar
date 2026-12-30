@@ -36,6 +36,7 @@ var _speaking_for_robot := false
 var _first_alarms: Array[AudioStreamPlayer2D] = [null, null]
 var _alarm_started: Array[bool] = [false, false]
 var _capture_sounds := 0
+var _beam_hums: Array[AudioStreamPlayer2D] = [null, null]
 
 @onready var _camera: Camera3D = $Camera
 @onready var _hole: ShaderMaterial = ($BlackHole as MeshInstance3D).material_override
@@ -52,9 +53,10 @@ func _ready() -> void:
 		_rules.ships.append(state)
 		_shots.append({"beam": 0, "torpedo": 0})
 		_hits.append({"beam": 0, "torpedo": 0})
-		state.sounded.connect(func(label: String) -> void: _sound(label, ship.state.body.position, i))
+		state.sounded.connect(_ship_sound.bind(ship, i))
 		state.logged.connect(func(kind: String, fields: Dictionary) -> void:
 			fields["ship"] = ship.letter
+			fields["type"] = ShipProfile.NAMES[ship.kind]
 			if kind == "ship.shot":
 				_shots[i][fields["weapon"]] += 1
 			elif kind == "ship.hit" and fields["weapon"] != "bump" and fields["by"] != ship.letter:
@@ -66,8 +68,20 @@ func _ready() -> void:
 			_warnings.rearm_jump(i))
 
 
-## Both ships start in matching circular orbits on opposite sides. The array is read live,
-## so a player can change controllers during a round.
+func set_hulls(kinds: Array[ShipProfile.Kind]) -> void:
+	($ShipA as Ship).kind = kinds[0]
+	var second := $ShipB as Ship
+	second.kind = kinds[1]
+	second.second_manta = kinds[0] == ShipProfile.Kind.MANTA and kinds[1] == ShipProfile.Kind.MANTA
+
+
+func set_map(layout: Field.Map) -> void:
+	_rules.field = Field.new(layout)
+	_hole.set_shader_parameter("show_hole", _rules.field.has_hole())
+	($DiskLight as OmniLight3D).visible = _rules.field.has_hole()
+
+
+## The array is read live, so a player can change controllers during a round.
 func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int, copilots: Array[CoPilot] = []) -> void:
 	_pilots = pilots
 	_copilots = copilots
@@ -76,9 +90,11 @@ func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int, copil
 	var starting: Array[Dictionary] = []
 	for i in _ships.size():
 		_ships[i].visible = true
+		if _ships[i].kind == ShipProfile.Kind.MANTA:
+			_beam_hums[i] = _create_beam_hum()
 		var body := _rules.ships[i].body
 		var pilot := _pilots[i]
-		var entry := {"ship": _ships[i].letter, "device": pilot.device,
+		var entry := {"ship": _ships[i].letter, "type": ShipProfile.NAMES[_ships[i].kind], "device": pilot.device,
 			"pilot": "robot" if pilot is ComputerPilot else "human",
 			"position": [body.position.x, body.position.y], "velocity": [body.velocity.x, body.velocity.y]}
 		var robot := pilot as ComputerPilot
@@ -87,7 +103,7 @@ func begin(pilots: Array[Pilot], session_log: SessionLog, round_seed: int, copil
 			entry["robot_level"] = RobotProfile.NAMES[robot.profile.level]
 			entry["robot_dials"] = robot.profile.dials()
 		starting.append(entry)
-	_log.begin_round({"seed": round_seed, "ships": starting})
+	_log.begin_round({"seed": round_seed, "map": Field.MAP_NAMES[_rules.field.map], "ships": starting})
 	($HUD as CanvasLayer).visible = true
 
 
@@ -95,15 +111,15 @@ func finish(reason: String) -> void:
 	if _log != null:
 		var ending: Array[Dictionary] = []
 		for ship in _rules.ships:
-			ending.append({"ship": ship.letter, "shield": ship.shield, "lost_to": ship.lost_to})
-		_log.end_round({"winner": _rules.winner_label(), "seconds": _rules.length, "reason": reason, "ships": ending})
+			ending.append({"ship": ship.letter, "type": ShipProfile.NAMES[ship.profile.kind], "shield": ship.shield, "lost_to": ship.lost_to})
+		_log.end_round({"winner": _rules.winner_label(), "seconds": _rules.length, "reason": "time_limit" if _rules.timed_out else reason, "ships": ending})
 		_log = null
 
 
 func _physics_process(delta: float) -> void:
 	_time += delta
 	_hole.set_shader_parameter("time", _time)
-	if _pilots.is_empty():
+	if _pilots.is_empty() or _rules.timed_out:
 		return
 	var tick := _log.advance()
 	_rules.move_all(delta)
@@ -128,11 +144,18 @@ func _physics_process(delta: float) -> void:
 		blast.advance(delta)
 	for i in _ships.size():
 		_ships[i].show_now(_rules.opponent(i), delta)
+		_update_beam_hum(i)
 		var ship := _rules.ships[i]
 		_panels[i].show_ship(ship, _rules.field.well.rate(ship.body.position), _time)
 	refresh_copilots()
 	if _rules.judge(delta):
-		_log.event("round.decided", {"winner": _rules.winner_label()})
+		var verdict := {"winner": _rules.winner_label()}
+		if _rules.timed_out:
+			for hum in _beam_hums:
+				if hum != null:
+					hum.stop()
+			verdict["reason"] = "time_limit"
+		_log.event("round.decided", verdict)
 		decided.emit(_rules.winner)
 	if tick % Engine.physics_ticks_per_second == 0:
 		var states: Array[Array] = []
@@ -221,6 +244,10 @@ func _voice_seat(clip: int) -> int:
 	return clip / WarningVoices.LABELS.size()
 
 
+func timed_out() -> bool:
+	return _rules.timed_out
+
+
 func elapsed_seconds() -> float:
 	return _rules.length
 
@@ -228,7 +255,7 @@ func elapsed_seconds() -> float:
 func ship_pools() -> Array[Dictionary]:
 	var pools: Array[Dictionary] = []
 	for ship in _rules.ships:
-		pools.append({"ship": ship.letter, "energy": ship.energy, "shield": ship.shield})
+		pools.append({"ship": ship.letter, "type": ShipProfile.NAMES[ship.profile.kind], "energy": ship.energy, "shield": ship.shield})
 	return pools
 
 
@@ -243,7 +270,7 @@ func _log_bump(a: String, b: String) -> void:
 	_log.event("ship.bump", {"ships": [a, b]})
 
 
-func warm_torpedo_effects() -> void:
+func warm_weapon_effects() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var ship := ShipState.new("a")
@@ -253,6 +280,15 @@ func warm_torpedo_effects() -> void:
 	var at := state.body.position
 	var effects: Array[MeshInstance3D] = [Torpedo.new(state, Color.WHITE),
 		TORPEDO_FLASH.new(at, Color.WHITE, false, true), TORPEDO_FLASH.new(at, Color.WHITE, true, true)]
+	var manta := ShipState.new("a", ShipProfile.Kind.MANTA)
+	manta.launch(_rules.field, Vector2(5.0, 0.0), Vector2.RIGHT)
+	var seed_state := TorpedoState.new(_rules.field, manta)
+	seed_state.falling = Field.FALL_TIME
+	effects.append(Torpedo.new(seed_state, Ship.MANTA_GREEN))
+	var vine := MeshInstance3D.new()
+	Ship.dress_vine(vine, Ship.MANTA_GREEN).set_shader_parameter("warmup", true)
+	effects.append(vine)
+	effects.append(Ship.make_glow(Ship.MANTA_GREEN, Vector2.ONE, .47))
 	for effect in effects:
 		add_child(effect)
 	await RenderingServer.frame_post_draw
@@ -262,11 +298,13 @@ func warm_torpedo_effects() -> void:
 
 func _launch_torpedo(from: Ship) -> void:
 	var state := _rules.launch_torpedo(from.state)
-	var tint := from.glow_colour if from.letter == "a" else TORPEDO_ORANGE
+	var is_seed := from.kind == ShipProfile.Kind.MANTA
+	var tint := from.glow_colour if is_seed or from.letter == "a" else TORPEDO_ORANGE
 	var torpedo := Torpedo.new(state, tint)
 	add_child(torpedo)
 	_torpedo_views[state] = torpedo
-	add_child(TORPEDO_FLASH.new(state.body.position, tint, false))
+	if not is_seed:
+		add_child(TORPEDO_FLASH.new(state.body.position, tint, false))
 
 
 func _update_torpedoes(delta: float) -> void:
@@ -276,7 +314,7 @@ func _update_torpedoes(delta: float) -> void:
 		var view := _torpedo_views[torpedo]
 		var ending := _rules.resolve_torpedo(torpedo)
 		if ending == DuelRules.TorpedoEnd.ACTIVE:
-			view.show_now()
+			view.show_now(delta)
 		else:
 			if ending == DuelRules.TorpedoEnd.HIT:
 				add_child(TORPEDO_FLASH.new(torpedo.body.position, view.tint, true))
@@ -290,6 +328,39 @@ func _explode(ship: Ship) -> void:
 	add_child(blast)
 	blast.setup(_rules.field.well, ship.state.body, ship.debris_colour, ship.glow_colour, _rules.dice)
 	_blasts.append(blast)
+
+
+func _ship_sound(label: String, ship: Ship, seat: int) -> void:
+	if ship.kind == ShipProfile.Kind.MANTA:
+		match label:
+			"beam": return  # One loop follows the active vine instead of playing on each shot.
+			"torpedo": label = "seed"
+	_sound(label, ship.state.body.position, seat)
+
+
+func _create_beam_hum() -> AudioStreamPlayer2D:
+	var stream := preload("res://assets/generated/vine.wav").duplicate() as AudioStreamWAV
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+	var player := AudioStreamPlayer2D.new()
+	player.stream = stream
+	player.bus = &"Effects"
+	player.max_distance = 100000.0
+	add_child(player)
+	return player
+
+
+func _update_beam_hum(seat: int) -> void:
+	var hum := _beam_hums[seat]
+	if hum == null:
+		return
+	var ship := _ships[seat].state
+	if ship.beam_active() and not ship.beam_starts_inside_horizon(ship.body.position + ship.nose() * ShipState.NOSE):
+		hum.position = _camera.unproject_position(Field.to_scene(ship.body.position))
+		if not hum.playing:
+			hum.play()
+	elif hum.playing:
+		hum.stop()
 
 
 ## Plays a sound from the side of the screen where it happens.

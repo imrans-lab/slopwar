@@ -8,6 +8,7 @@ const BUMP_DAMAGE := 4.0
 const START_DISTANCE := 9.0  ## The whole orbit must fit the screen, or wrapping round an edge spoils it.
 const SUBSTEPS := 2
 const VERDICT_DELAY := 2.5  ## Leaves time for the survivor to be lost as well.
+const DEEP_SPACE_LIMIT := 180.0
 const UNDECIDED := -2
 
 enum TorpedoEnd { ACTIVE, EXPIRED, HIT }
@@ -18,6 +19,7 @@ var torpedoes: Array[TorpedoState] = []
 var dice := RandomNumberGenerator.new()
 var winner := UNDECIDED
 var length := 0.0
+var timed_out := false
 var _since_loss := 0.0
 
 
@@ -26,7 +28,8 @@ func begin(round_seed: int) -> void:
 	for i in ships.size():
 		var side := Vector2.LEFT if i == 0 else Vector2.RIGHT
 		var at := side * START_DISTANCE
-		ships[i].launch(field, at, _orbit_velocity(at))
+		var velocity := _orbit_velocity(at) if field.has_hole() else Vector2.ZERO
+		ships[i].launch(field, at, velocity)
 
 
 func opponent(index: int) -> ShipState:
@@ -40,6 +43,9 @@ func move_all(delta: float) -> void:
 			if ship.is_moving():
 				field.move(ship.body, delta / SUBSTEPS)
 		for torpedo in torpedoes:
+			if torpedo.profile.torpedo_turn > 0.0:
+				var target := ships[1] if torpedo.fired_by == ships[0] else ships[0]
+				torpedo.steer_toward(target, delta / SUBSTEPS)
 			field.move(torpedo.body, delta / SUBSTEPS)
 
 
@@ -82,7 +88,7 @@ func resolve_torpedo(torpedo: TorpedoState) -> TorpedoEnd:
 	for ship in ships:
 		if ending == TorpedoEnd.ACTIVE and ship.is_here() and torpedo.can_hit(ship) \
 				and torpedo.body.position.distance_to(ship.body.position) < HIT_RADIUS:
-			ship.damage(TorpedoState.DAMAGE, "torpedo", torpedo.fired_by.letter)
+			ship.damage(torpedo.profile.torpedo_damage, "torpedo", torpedo.fired_by.letter)
 			ending = TorpedoEnd.HIT
 			break
 	if ending != TorpedoEnd.ACTIVE:
@@ -93,9 +99,10 @@ func resolve_torpedo(torpedo: TorpedoState) -> TorpedoEnd:
 func leave_hyperspace(seat: int) -> void:
 	var body := ships[seat].body
 	var at := _find_exit(opponent(seat))
-	var velocity := _orbit_velocity(at)
 	body.position = at
-	body.velocity = -velocity if velocity.dot(body.velocity) < 0.0 else velocity
+	if field.has_hole():
+		var velocity := _orbit_velocity(at)
+		body.velocity = -velocity if velocity.dot(body.velocity) < 0.0 else velocity
 
 
 static func _orbit_velocity(at: Vector2) -> Vector2:
@@ -106,20 +113,28 @@ static func _orbit_velocity(at: Vector2) -> Vector2:
 func _find_exit(enemy: ShipState) -> Vector2:
 	while true:
 		var spot := Vector2(dice.randf_range(-15.0, 15.0), dice.randf_range(-7.5, 7.5))
-		if spot.length() > 7.0 and spot.distance_to(enemy.body.position) > 7.0:
+		if (not field.has_hole() or spot.length() > 7.0) and spot.distance_to(enemy.body.position) > 7.0:
 			return spot
 	return Vector2.ZERO
 
 
 func judge(delta: float) -> bool:
-	if winner != UNDECIDED or not (ships[0].is_dead or ships[1].is_dead):
+	if winner != UNDECIDED:
 		return false
-	_since_loss += delta
-	if _since_loss >= VERDICT_DELAY:
-		var both := ships[0].is_dead and ships[1].is_dead
-		winner = -1 if both else (1 if ships[0].is_dead else 0)
+	var a_lost := ships[0].is_dead
+	var b_lost := ships[1].is_dead
+	if a_lost or b_lost:
+		_since_loss += delta
+		if _since_loss < VERDICT_DELAY:
+			return false
+		winner = -1 if a_lost and b_lost else (1 if a_lost else 0)
 		return true
-	return false
+	if field.has_hole() or length < DEEP_SPACE_LIMIT - 0.000001:
+		return false
+	length = DEEP_SPACE_LIMIT
+	timed_out = true
+	winner = -1
+	return true
 
 
 func winner_label() -> String:

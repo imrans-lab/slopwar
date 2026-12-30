@@ -2,6 +2,9 @@ class_name Field
 extends RefCounted
 ## The flat play field: its size, its black hole, and how it maps to the 3D scene.
 
+enum Map { BLACK_HOLE, DEEP_SPACE }
+
+const MAP_NAMES: Array[String] = ["Black hole", "Deep space"]
 const HEIGHT := 20.8
 const SIZE := Vector2(37.0, HEIGHT)  ## Leaving one edge brings you back at the opposite one.
 const HORIZON := 2.6
@@ -11,7 +14,19 @@ const CAPTURE_RATE := 0.06  ## Time this slow means the horizon has you.
 const REDDEN_FROM := 0.5  ## Things start to look red when their time runs this slow.
 const FALL_TIME := 3.6  ## How long a captured thing takes to redden and fade.
 
-var well := GravityWell.new(HORIZON, GRAVITY, SIZE.x / CROSSING_TIME)
+var map: Map
+var well: GravityWell
+
+
+func _init(layout: Map = Map.BLACK_HOLE) -> void:
+	map = layout
+	var radius := HORIZON if has_hole() else 0.0
+	var strength := GRAVITY if has_hole() else 0.0
+	well = GravityWell.new(radius, strength, SIZE.x / CROSSING_TIME)
+
+
+func has_hole() -> bool:
+	return map == Map.BLACK_HOLE
 
 
 func move(body: GravityWell.Body, delta: float) -> void:

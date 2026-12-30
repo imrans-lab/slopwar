@@ -33,14 +33,19 @@ func _draw() -> void:
 	if _ship == null:
 		return
 	var font := get_theme_default_font()
-	var heading := title + " · Co-pilot" if _assisted else title
-	draw_string(font, Vector2(0, 24), heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, tint)
-	draw_string(font, Vector2(130, 24), _note, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 130, 22, Color(tint, 0.8))
+	var heading := "%s · %s" % [title, ShipProfile.NAMES[_ship.profile.kind]]
+	var heading_width := font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	var note_width := font.get_string_size(_note, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var heading_size := clampi(floori(26.0 * (size.x - note_width - 12.0) / heading_width), 18, 26)
+	draw_string(font, Vector2(0, 24), heading, HORIZONTAL_ALIGNMENT_LEFT, -1, heading_size, tint)
+	draw_string(font, Vector2(size.x - note_width, 24), _note, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(tint, 0.8))
+	if _assisted:
+		draw_string(font, Vector2(26, 114), "Co-pilot", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, tint)
 	var low := _ship.shield < ShipState.LOW_SHIELD
 	var alarm := low and fmod(_blink, 0.6) < 0.3
 	_bar(font, 40.0, "S", _ship.shield, Color(1.0, 0.2, 0.15) if alarm else Color(0.4, 0.75, 1.0))
 	_bar(font, 72.0, "E", _ship.energy, Color(1.0, 0.82, 0.3))
-	for i in ShipState.TORPEDO_RACK:
+	for i in _ship.profile.torpedo_rack:
 		var at := Vector2(size.x - 38.0 + (i % 4) * 10.0, 56.0 if i < 4 else 70.0)
 		var colour := tint if i < _ship.torpedoes and not _ship.is_dead else Color(tint, 0.20)
 		draw_rect(Rect2(at, Vector2(6.0, 6.0)), colour)

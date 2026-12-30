@@ -68,12 +68,12 @@ func balance(orders: Orders, ship: ShipState) -> void:
 
 
 func wants_torpedo(ship: ShipState, target: ShipState) -> bool:
-	return _torpedo != "hold" and ship.is_torpedo_ready() and _can_spend(ship, ShipState.TORPEDO_COST) \
+	return _torpedo != "hold" and ship.is_torpedo_ready() and _can_spend(ship, ship.profile.torpedo_cost) \
 		and FlightAssist.torpedo_would_hit(ship, target, ship.nose())
 
 
 func wants_beam(ship: ShipState, target: ShipState) -> bool:
-	return _beam != "hold" and ship.is_beam_ready() and _can_spend(ship, ShipState.BEAM_COST) \
+	return _beam != "hold" and ship.is_beam_ready() and _can_spend(ship, ship.profile.beam_cost) \
 		and FlightAssist.beam_path_clear(ship, target) and ship.beam_would_hit(target)
 
 

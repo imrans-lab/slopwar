@@ -3,8 +3,6 @@
 [ext_resource type="Script" path="res://src/game/duel.gd" id="1"]
 [ext_resource type="Shader" path="res://src/space/black_hole.gdshader" id="2"]
 [ext_resource type="PackedScene" path="res://src/ship/ship.tscn" id="3"]
-[ext_resource type="PackedScene" path="res://assets/generated/ship_a.glb" id="4"]
-[ext_resource type="PackedScene" path="res://assets/generated/ship_b.glb" id="5"]
 [ext_resource type="Script" path="res://src/hud/energy_panel.gd" id="6"]
 [ext_resource type="Script" path="res://src/hud/course_line.gd" id="7"]
 
@@ -25,6 +23,7 @@ glow_hdr_threshold = 1.1
 size = Vector2(2, 2)
 
 [sub_resource type="ShaderMaterial" id="hole"]
+resource_local_to_scene = true
 render_priority = -10
 shader = ExtResource("2")
 shader_parameter/disk_light = 0.42
@@ -61,14 +60,13 @@ light_energy = 5.0
 omni_range = 25.0
 
 [node name="ShipA" parent="." instance=ExtResource("3")]
-model = ExtResource("4")
 letter = "a"
 strobe_colour = Color(0.6, 0.85, 1, 1)
 debris_colour = Color(0.75, 0.75, 0.85, 1)
 glow_colour = Color(0.35, 0.6, 1, 1)
 
 [node name="ShipB" parent="." instance=ExtResource("3")]
-model = ExtResource("5")
+kind = 1
 letter = "b"
 strobe_colour = Color(1, 0.8, 0.6, 1)
 debris_colour = Color(0.35, 0.37, 0.38, 1)

@@ -41,8 +41,8 @@ def whoop(low: float, seconds: float) -> np.ndarray:
     return (tone(f) + .22 * tone(2 * f) + .10 * tone(f * 1.006)) * np.sin(np.pi * part ** .75) ** 1.2
 
 
-def save(name: str, sound: np.ndarray, level: float) -> None:
-    ends = np.minimum(1, np.minimum(np.arange(len(sound)), np.arange(len(sound))[::-1]) / 150)
+def save(name: str, sound: np.ndarray, level: float, *, loop: bool = False) -> None:
+    ends = 1 if loop else np.minimum(1, np.minimum(np.arange(len(sound)), np.arange(len(sound))[::-1]) / 150)
     sound = np.tanh(sound / np.abs(sound).max() * 1.4) * ends
     with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
         w.setnchannels(1)
@@ -93,6 +93,16 @@ def main() -> None:
     t = clock(.24)
     f = 63 + 480 * np.exp(-t * 16)
     save("swallow", (tone(f) + .3 * tone(1.08 * f)) * np.minimum(t / .014, 1) * np.exp(-16 * t), .095)
+    # A tiny pitched flick with the soft body of a plucked seed pod.
+    t = clock(.095)
+    sweep = 350 + 470 * np.exp(-t * 62)
+    seed = .62 * tone(sweep) + .25 * tone(sweep * 1.84) + .48 * tone(170 + 90 * np.exp(-t * 55))
+    save("seed", seed * np.minimum(t / .004, 1) * np.exp(-t * 43), .23)
+    # Integer cycles across the whole buffer keep its join continuous.
+    t = clock(1.0)
+    carrier = 2 * np.pi * 176 * t + .65 * np.sin(2 * np.pi * 9 * t)
+    hum = np.sin(carrier) + .31 * np.sin(2 * carrier) + .19 * np.sin(2 * np.pi * 363 * t)
+    save("vine", hum * (.87 + .13 * np.cos(2 * np.pi * 4 * t)), .14, loop=True)
 
 
 main()
