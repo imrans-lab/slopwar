@@ -50,7 +50,7 @@ cat > build/release/notes.md <<'NOTES'
 - **Web:** Extract the ZIP, serve the `web` folder over HTTP, and open its `index.html` in a browser.
 - **Android:** Install the arm64 debug APK. Replacing a debug build signed with a different key requires uninstalling it first, which removes its saved settings and logs.
 
-This alpha was smoke-tested on Linux. Windows, macOS, Web and Android play are unverified. Successful iOS builds are available only as CI artifacts and require Apple signing for installation.
+The game is played on Linux during development. The first alpha also ran on macOS, without checking sound or controllers. Windows, Web and Android play are unverified. Successful iOS builds are available only as CI artifacts and require Apple signing for installation.
 NOTES
 if (( ${#missing[@]} > 0 )); then
 	printf '\n## Missing packages\n\n' >> build/release/notes.md

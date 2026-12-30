@@ -20,7 +20,8 @@ Get an alpha build from [GitHub Releases](https://github.com/imrans-lab/slopwar/
 - **Android arm64:** Install the debug APK. Replacing a build signed with a different key requires uninstalling it first,
   which removes its saved settings and logs.
 
-The alpha was smoke-tested on Linux. Windows, macOS, Web and Android play are unverified.
+The game is played on Linux during development. The first alpha also ran on macOS, without checking sound or
+controllers. Windows, Web and Android play are unverified.
 
 ## Play
 
@@ -30,6 +31,17 @@ a ship. Move left or right to leave it open or pick a robot level. Press **A** o
 key is an arrow, hold **Shift** with it to join. Press **B**
 on your gamepad to give up your seat. When both ships are filled, press **Start** or **Enter**
 to play.
+
+Pick each ship's type and the map on the start screen. The two sides are called ship A and ship B, and either can
+fly any type:
+
+- **Lance** and **Bastion** look different and fly the same. They carry long-range beams and torpedoes in racks of eight.
+- **Manta** is a living ship. It fires fast, short-lived seeds that turn slightly towards the target, and a short
+  vine beam that keeps firing while you hold it. Its shields lose twice as much from each hit, and its energy
+  comes back twice as fast.
+
+The maps are **Black hole** and **Deep space**. Deep space has no hole, no gravity and no slowed time. A round there
+is a draw if both ships are still alive after three minutes.
 
 | | Gamepad | Keyboard, left | Keyboard, right |
 |---|---|---|---|
@@ -57,11 +69,13 @@ Use **End match** or **Clear seats** to return to an empty lobby. Ending a match
 requires a second confirmation.
 
 - A hit with no shield left destroys you. So does touching the black hole.
-- Tap once for one torpedo. Each costs 0.5 energy and does 2 damage. The eight marks beside each
+- Tap once for one torpedo. From a Lance or Bastion, each costs 0.5 energy and does 2 damage. The eight marks beside each
   ship's bars show the rack. It refills two seconds after the last shot, on the ship's clock.
   Torpedoes leave along the nose and leave a ship-coloured trail as gravity bends their path.
   They can hit you too.
-- Beams cost 1 energy and do 2 damage. Gravity does not touch them.
+- Lance and Bastion beams cost 1 energy and do 2 damage. Gravity does not touch any beam.
+- The Manta has no rack. Its torpedoes cost 0.25 energy and do 1.25 damage before its target's shield loss. Its beam
+  costs 0.2 energy and does 0.65 damage per pulse, five pulses a second.
 - Hyperspace costs 8 energy and brings you out in orbit at a new position.
 - Thrust burns energy, and energy comes back slowly.
 - Time runs slower near the hole: ships, torpedoes, engines, reloading and recharging. Light does not care.
