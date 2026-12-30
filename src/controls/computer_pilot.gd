@@ -17,6 +17,7 @@ const AIM_ERROR := 0.05
 const CLOSING_SPEED := 3.0
 const CRUISE_ENERGY := 20.0  ## Below this it saves energy instead of chasing.
 const REFILL_BELOW := 14.0
+const OPENING_HOLD := 180  ## Ticks, 1.5 seconds. Gives a player time to move before the first shot.
 
 var round_seed: int
 var profile: RobotProfile
@@ -24,7 +25,7 @@ var _plan := ""
 var _tick := 0
 var _dice := RandomNumberGenerator.new()
 var _wobble := 0.0
-var _next_shot := 0  ## Tick from which it may fire again.
+var _next_shot := OPENING_HOLD  ## Tick from which it may fire again.
 var _burst_left := 0
 var _beam_hold_until := 0.0
 var _next_torpedo_at := 0.0
