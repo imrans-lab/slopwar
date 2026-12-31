@@ -2,6 +2,9 @@
 
 [ext_resource type="PackedScene" path="res://assets/generated/slow_harvest.glb" id="1"]
 
+[ext_resource type="Script" path="res://assets/story/slow_harvest.gd" id="2"]
+
 [node name="SlowHarvest" type="Node3D"]
+script = ExtResource("2")
 
 [node name="SlowHarvestModel" parent="." instance=ExtResource("1")]

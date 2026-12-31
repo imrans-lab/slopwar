@@ -72,11 +72,11 @@ func _ready() -> void:
 			_warnings.rearm_jump(i))
 
 
-func set_hulls(kinds: Array[ShipProfile.Kind]) -> void:
+func set_hulls(kinds: Array[ShipProfile.Kind], violet := false) -> void:
 	($ShipA as Ship).kind = kinds[0]
 	var second := $ShipB as Ship
 	second.kind = kinds[1]
-	second.second_manta = kinds[0] == ShipProfile.Kind.MANTA and kinds[1] == ShipProfile.Kind.MANTA
+	second.second_manta = kinds[1] == ShipProfile.Kind.MANTA and (violet or kinds[0] == ShipProfile.Kind.MANTA)
 
 
 func set_map(layout: Field.Map) -> void:

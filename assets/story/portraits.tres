@@ -8,7 +8,18 @@
 [ext_resource type="Texture2D" path="res://assets/story/portraits/fugitive-panicking.webp" id="6"]
 [ext_resource type="Texture2D" path="res://assets/story/portraits/fugitive-fierce.webp" id="7"]
 [ext_resource type="Texture2D" path="res://assets/story/portraits/fugitive-crestfallen.webp" id="8"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/fugitive-calm.webp" id="9"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/gardener-delighted.webp" id="10"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/gardener-suspicious.webp" id="11"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/gardener-outraged.webp" id="12"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/nine-smug.webp" id="13"]
+[ext_resource type="Texture2D" path="res://assets/story/portraits/nine-wilted.webp" id="14"]
 
 [resource]
 script = ExtResource("1")
-faces = Array[Texture2D]([ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8")])
+ops = Dictionary[int, Texture2D]({0: ExtResource("2"), 1: ExtResource("3")})
+nav = Dictionary[int, Texture2D]({0: ExtResource("4"), 1: ExtResource("5")})
+fugitive = Dictionary[int, Texture2D]({1: ExtResource("6"), 2: ExtResource("7"), 3: ExtResource("8")})
+kid = Dictionary[int, Texture2D]({0: ExtResource("9")})
+gardener = Dictionary[int, Texture2D]({0: ExtResource("10"), 1: ExtResource("11"), 2: ExtResource("12")})
+rival = Dictionary[int, Texture2D]({0: ExtResource("13"), 3: ExtResource("14")})

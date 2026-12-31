@@ -56,7 +56,7 @@ func _ready() -> void:
 		strobe_colour = glow_colour.lightened(.36)
 		debris_colour = Color(.27, .12, .32) if second_manta else Color(.12, .38, .18)
 		if second_manta:
-			_pink_hull(look)
+			tint_violet_manta(look)
 		_vine = dress_vine(_beam, glow_colour)
 		_halo = make_glow(glow_colour, Vector2(3.9, 6.7), .47)
 		_halo.position = Vector3(0.0, 1.34, -1.78)
@@ -138,7 +138,7 @@ static func make_glow(tint: Color, size: Vector2, inner: float = 0.0) -> MeshIns
 	return view
 
 
-func _pink_hull(look: Node3D) -> void:
+static func tint_violet_manta(look: Node3D) -> void:
 	for part: MeshInstance3D in look.find_children("*", "MeshInstance3D", true, false):
 		var paint := part.material_override as ShaderMaterial
 		var colour: Color = paint.get_shader_parameter("colour")

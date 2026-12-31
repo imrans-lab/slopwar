@@ -118,4 +118,16 @@ def main() -> None:
     save("story_eject", (tone(110 + 190 * np.exp(-t * 17)) + .45 * noise(len(t), 370, 2200))
          * np.minimum(t / .006, 1) * np.exp(-16 * t), .40)
 
+    t = clock(1.1)
+    motor = tone(71 + 48 * t) + .32 * tone(148 + 102 * t)
+    grit = noise(len(t), 110, 2100) * (.62 + .38 * np.cos(2 * np.pi * 19 * t))
+    save("story_drill", (motor + .8 * grit) * np.minimum(t / .09, 1) * np.minimum((1.1 - t) / .18, 1), .35)
+    t = clock(.42)
+    wet = tone(56 + 150 * np.exp(-t * 13)) + .48 * noise(len(t), 95, 680)
+    save("story_squelch", wet * np.minimum(t / .025, 1) * np.exp(-t * 11), .35)
+
+    t = clock(1.0)
+    hum = tone(np.full(len(t), 61)) + .29 * tone(np.full(len(t), 123)) + .13 * tone(np.full(len(t), 184))
+    save("story_tractor", hum * (.90 + .10 * np.cos(2 * np.pi * 3 * t)), .24, loop=True)
+
 main()

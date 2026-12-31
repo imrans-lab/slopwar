@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxFlat" id="plate"]
+bg_color = Color(0.025, 0.035, 0.065, 0.96)
+border_width_top = 2
+border_color = Color(0.34, 0.43, 0.59, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[node name="Captions" type="CanvasLayer"]
+layer = 1
+
+[node name="Plate" type="Panel" parent="."]
+offset_left = 174.0
+offset_top = 795.0
+offset_right = 1746.0
+offset_bottom = 1055.0
+theme_override_styles/panel = SubResource("plate")
+
+[node name="Portrait" type="TextureRect" parent="Plate"]
+offset_left = 28.0
+offset_top = 42.0
+offset_right = 204.0
+offset_bottom = 218.0
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Speaker" type="Label" parent="Plate"]
+offset_left = 230.0
+offset_top = 21.0
+offset_right = 1535.0
+offset_bottom = 63.0
+theme_override_colors/font_color = Color(0.95, 0.78, 0.52, 1)
+theme_override_font_sizes/font_size = 29
+
+[node name="Dialogue" type="Label" parent="Plate"]
+offset_left = 230.0
+offset_top = 73.0
+offset_right = 1535.0
+offset_bottom = 186.0
+theme_override_font_sizes/font_size = 38
+autowrap_mode = 2
+
+[node name="Options" type="RichTextLabel" parent="Plate"]
+visible = false
+offset_left = 230.0
+offset_top = 66.0
+offset_right = 1535.0
+offset_bottom = 216.0
+theme_override_font_sizes/normal_font_size = 34
+bbcode_enabled = true
+scroll_active = false
+
+[node name="Hint" type="Label" parent="Plate"]
+offset_left = 230.0
+offset_top = 214.0
+offset_right = 1535.0
+offset_bottom = 247.0
+theme_override_colors/font_color = Color(0.61, 0.69, 0.81, 1)
+theme_override_font_sizes/font_size = 23

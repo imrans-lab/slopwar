@@ -26,6 +26,7 @@ const CHOSEN_CELL := "[cell padding=14,1,14,1 bg=#7a4a18]%s[/cell]"
 const STICK_REST := 0.3
 
 var is_editing := false
+var story_mission := 0
 var _controls: Controls
 var _levels: Array[RobotProfile.Level]
 var _hulls: Array[ShipProfile.Kind]
@@ -205,6 +206,8 @@ func move_at_start(direction: Vector2i) -> void:
 	var row := _start_rows[_start_row]
 	if direction.y != 0:
 		_start_row = posmod(_start_row + direction.y, _start_rows.size())
+	elif row == Row.STORY:
+		story_mission = posmod(story_mission + direction.x, StoryMission.TITLES.size())
 	elif row == Row.ROBOT_A or row == Row.ROBOT_B:
 		start_ship_changed.emit(int(row) - Row.ROBOT_A, direction.x)
 	else:
@@ -393,7 +396,7 @@ func _row_text(row: Row) -> PackedStringArray:
 			if _story_options and is_editing:
 				return ["End story", ""]
 			return ["End match" if _in_match else "Clear seats", ""]
-		Row.STORY: return ["Story", "The bad jump"]
+		Row.STORY: return ["Story", "< %s >" % StoryMission.TITLES[story_mission]]
 		Row.QUIT: return ["Quit game", ""]
 	return []
 
@@ -429,7 +432,7 @@ func _show_start() -> void:
 	var hint := "D-pad, left stick or arrows: move or change\n"
 	hint += "A or %s: join      B: leave      Y: add computer\n" % join_keys
 	if story_selected():
-		hint = "↑ / ↓: select      A, Start or Enter: play Story      Back or Tab: Options"
+		hint = "← / →: choose mission      A, Start or Enter: play Story      Back or Tab: Options"
 	else:
 		hint += "Start or Enter: play duel      Back or Tab: Options"
 	_text.text = "[center][table=2]%s[/table]\n%s[/center]" % [cells, hint]

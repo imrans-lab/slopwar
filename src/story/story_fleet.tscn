@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/story/story_fleet.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/story/slow_harvest.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://assets/generated/ship_a.glb" id="3"]
+[ext_resource type="PackedScene" path="res://assets/generated/escape_pod.glb" id="4"]
+[ext_resource type="PackedScene" path="res://assets/generated/giraffe_pod.glb" id="5"]
+[ext_resource type="PackedScene" path="res://assets/generated/plant_pod.glb" id="6"]
+[ext_resource type="Shader" path="res://src/story/tractor.gdshader" id="7"]
+[ext_resource type="AudioStream" path="res://assets/generated/story_tractor.wav" id="8"]
+
+[sub_resource type="ShaderMaterial" id="beam_mat"]
+shader = ExtResource("7")
+
+[sub_resource type="PlaneMesh" id="beam"]
+material = SubResource("beam_mat")
+size = Vector2(1, 1)
+
+[node name="Fleet" type="Node3D"]
+script = ExtResource("1")
+
+[node name="SlowHarvest" parent="." instance=ExtResource("2")]
+rotation = Vector3(-0.22, -1.5707963, 0)
+
+[node name="LanceOne" parent="." instance=ExtResource("3")]
+position = Vector3(5.9, 0, 4.1)
+rotation = Vector3(0, -1.5707963, 0)
+scale = Vector3(0.2, 0.2, 0.2)
+
+[node name="LanceTwo" parent="." instance=ExtResource("3")]
+position = Vector3(5.9, 0, -4.1)
+rotation = Vector3(0, -1.5707963, 0)
+scale = Vector3(0.2, 0.2, 0.2)
+
+[node name="LanceThree" parent="." instance=ExtResource("3")]
+position = Vector3(-6.2, 0, 4.1)
+rotation = Vector3(0, -1.5707963, 0)
+scale = Vector3(0.2, 0.2, 0.2)
+
+[node name="LanceFour" parent="." instance=ExtResource("3")]
+position = Vector3(-6.2, 0, -4.1)
+rotation = Vector3(0, -1.5707963, 0)
+scale = Vector3(0.2, 0.2, 0.2)
+
+[node name="ElvenPod" parent="." instance=ExtResource("4")]
+visible = false
+
+[node name="BastionPod" parent="." instance=ExtResource("5")]
+visible = false
+
+[node name="PlantPod" parent="." instance=ExtResource("6")]
+visible = false
+
+[node name="Tractor" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("beam")
+cast_shadow = 0
+
+[node name="SecondTractor" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("beam")
+cast_shadow = 0
+
+[node name="TractorHum" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("8")
+volume_db = -7.0
+bus = &"Effects"

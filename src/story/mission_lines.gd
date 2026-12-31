@@ -1,11 +1,11 @@
 class_name MissionLines
 extends RefCounted
 
-enum Speaker { OPS, NAV, FUGITIVE, PILOT }
+enum Speaker { OPS, NAV, FUGITIVE, PILOT, KID, GARDENER, RIVAL }
 enum Face { CALM, ALARMED, FIERCE, CRESTFALLEN }
 enum Ending { RESCUE, ESCAPED, TIME, BOTH }
 
-const NAMES: Array[String] = ["Ops", "Nav", "Fugitive", "Lance One"]
+const NAMES: Array[String] = ["Ops", "Nav", "Fugitive", "Lance One", "The kid", "Gardener", "Number Nine"]
 const TONES: Array[String] = ["Friendly", "Hostile", "Humble"]
 
 

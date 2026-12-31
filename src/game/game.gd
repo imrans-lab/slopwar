@@ -3,7 +3,10 @@ extends Node
 ## Runs the match: seats two players, plays round after round, keeps score, pauses.
 
 const DUEL := preload("res://src/game/duel.tscn")
-const STORY := preload("res://src/story/mission_one.tscn")
+const MISSIONS: Array[PackedScene] = [
+	preload("res://src/story/mission_one.tscn"),
+	preload("res://src/story/mission_two.tscn"),
+]
 const NAMES: Array[String] = ["Ship A", "Ship B"]
 const SETTINGS_FILE := "user://settings.cfg"
 const AGENT_SERVER := "res://src/mcp/mcp_http.gd"
@@ -28,7 +31,7 @@ var _match_round := 0
 var _round_result_text := ""
 var _log := SessionLog.new()
 var _duel: Duel
-var _story: MissionOne
+var _story: StoryMission
 var _is_playing := false
 var _start_notice := ""
 var _start_sticks: Dictionary[int, bool] = {}
@@ -691,17 +694,30 @@ func _start_story(device: int) -> void:
 	_start_sticks.clear()
 	_clear_seats()
 	_start_notice = ""
-	_story = STORY.instantiate()
-	_story.fight_requested.connect(_start_story_fight)
-	_story.returned.connect(_show_lobby)
-	add_child(_story)
 	_is_playing = true
 	_pilots[0] = Pilot.new(device, _controls)
 	_log.event("player.joined", {"ship": "a", "device": device})
-	_pilots[1] = _new_robot(1, RobotProfile.new(RobotProfile.Level.EASY))
+	var mission := _help.story_mission
+	_open_mission(mission, 4, mission == 1)
+
+
+func _open_mission(mission: int, lances: int, kid: bool) -> void:
+	_clear_story()
+	_story = MISSIONS[mission].instantiate() as StoryMission
+	_story.fight_requested.connect(_start_story_fight)
+	_story.returned.connect(_finish_mission)
+	add_child(_story)
+	_pilots[1] = _new_robot(1, RobotProfile.new(_story.opponent_level()))
 	_replace_duel("story_opening")
-	_story.begin(_log)
+	_story.begin(_log, lances, kid)
 	_refresh()
+
+
+func _finish_mission(continue_story: bool, lances: int, kid: bool) -> void:
+	if continue_story:
+		_open_mission(1, lances, kid)
+	else:
+		_show_lobby()
 
 
 func _story_input(event: InputEvent) -> bool:
@@ -714,6 +730,10 @@ func _story_input(event: InputEvent) -> bool:
 
 
 func _start_story_fight() -> void:
+	var enemy := _pilots[1] as ComputerPilot
+	var level := _story.opponent_level()
+	if enemy.profile.level != level:
+		enemy.use_profile(RobotProfile.new(level))
 	_controls.hold_menu_axes(Input.get_connected_joypads())
 	_next_round()
 
@@ -760,12 +780,16 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	_refresh()
 
 
-func _show_lobby() -> void:
+func _clear_story() -> void:
 	if _story != null:
 		_story.show_captions(false)
 		_story.hide()
 		_story.queue_free()
 		_story = null
+
+
+func _show_lobby() -> void:
+	_clear_story()
 	_waiting_pads.clear()
 	_start_sticks.clear()
 	_is_playing = false
@@ -791,7 +815,7 @@ func _mark_shortcuts() -> Dictionary:
 
 
 func _active_map() -> Field.Map:
-	return MissionOne.MAP if _story != null else _map
+	return Field.Map.DEEP_SPACE if _story != null else _map
 
 
 func _replace_duel(reason: String = "lobby") -> void:
@@ -801,7 +825,10 @@ func _replace_duel(reason: String = "lobby") -> void:
 		_duel.finish(reason)
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
-	_duel.set_hulls(MissionOne.HULLS if _story != null else _hulls)
+	if _story != null:
+		_duel.set_hulls(_story.hulls(), _story.violet_opponent)
+	else:
+		_duel.set_hulls(_hulls)
 	add_child(_duel)
 	_duel.set_map(_active_map())
 	_duel.set_warning_voices(_warning_voices)
