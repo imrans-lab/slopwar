@@ -104,5 +104,18 @@ def main() -> None:
     hum = np.sin(carrier) + .31 * np.sin(2 * carrier) + .19 * np.sin(2 * np.pi * 363 * t)
     save("vine", hum * (.87 + .13 * np.cos(2 * np.pi * 4 * t)), .14, loop=True)
 
+    t = clock(1.8)
+    sweep = 33 + 174 * np.exp(-t * 4.1)
+    save("story_jump", (tone(sweep) + .35 * tone(2.01 * sweep) + noise(len(t), 40, 450))
+         * np.minimum(t / .12, 1) * np.exp(-2.1 * t), .62)
+    t = clock(.28)
+    save("story_contact", (tone(880 + 410 * t) + .3 * tone(1680 + 500 * t))
+         * np.sin(np.pi * t / .28) ** 2, .25)
+    t = clock(.14)
+    for name, sweep in (("story_comm_open", 510 + 2900 * t), ("story_comm_close", 930 - 2900 * t)):
+        save(name, (.8 * tone(sweep) + .2 * tone(2.03 * sweep)) * np.exp(-22 * t), .21)
+    t = clock(.36)
+    save("story_eject", (tone(110 + 190 * np.exp(-t * 17)) + .45 * noise(len(t), 370, 2200))
+         * np.minimum(t / .006, 1) * np.exp(-16 * t), .40)
 
 main()

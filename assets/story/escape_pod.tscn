@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/generated/escape_pod.glb" id="1"]
+
+[node name="EscapePod" type="Node3D"]
+
+[node name="PodModel" parent="." instance=ExtResource("1")]
+rotation = Vector3(0, 1.5707963, 0)

@@ -3,6 +3,7 @@ extends Node
 ## Runs the match: seats two players, plays round after round, keeps score, pauses.
 
 const DUEL := preload("res://src/game/duel.tscn")
+const STORY := preload("res://src/story/mission_one.tscn")
 const NAMES: Array[String] = ["Ship A", "Ship B"]
 const SETTINGS_FILE := "user://settings.cfg"
 const AGENT_SERVER := "res://src/mcp/mcp_http.gd"
@@ -27,6 +28,7 @@ var _match_round := 0
 var _round_result_text := ""
 var _log := SessionLog.new()
 var _duel: Duel
+var _story: MissionOne
 var _is_playing := false
 var _start_notice := ""
 var _start_sticks: Dictionary[int, bool] = {}
@@ -98,11 +100,20 @@ func _exit_tree() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _controls.was_menu_press(event):
+		# Story measures a hold up to the same release that clears the menu latch.
+		if _story != null and _story.is_scene() and not get_tree().paused and not event.is_echo():
+			_story_input(event)
 		get_viewport().set_input_as_handled()
 		return
 	if not _is_playing and not _help.is_editing and event is not InputEventJoypadMotion \
 			and event.is_pressed() and not event.is_echo():
 		_resolve_start_sticks()
+	# Only the seated pilot can give Start its scene meaning. Ignore a Steam
+	# mirror before it can take the pause path or claim the twin-press latch.
+	if _story != null and _story.is_scene() and _is_press(event, [], [JOY_BUTTON_START]) \
+			and _seat_for_device(event.device) != 0:
+		_consume_menu_press(event)
+		return
 	if _menu_pad_echo(event):
 		_consume_menu_press(event)
 		return
@@ -114,9 +125,20 @@ func _input(event: InputEvent) -> void:
 		_consume_menu_press(event)
 		_open_options(event.device if event is InputEventJoypadButton else -1)
 		return
+	if not _is_playing and _help.story_selected():
+		var story_device := Pilot.joining_device(event, _controls, true)
+		if _is_press(event, [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_START]) or story_device != Pilot.NO_DEVICE:
+			_consume_menu_press(event)
+			if story_device == Pilot.NO_DEVICE:
+				story_device = event.device if event is InputEventJoypadButton else Pilot.LEFT_KEYS
+			_start_story(story_device)
+			return
 	if not _is_playing and _is_press(event, [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_START]):
 		_consume_menu_press(event)
 		_start_match()
+		return
+	if _story != null and _story.is_scene() and not get_tree().paused and _story_input(event):
+		_consume_menu_press(event)
 		return
 	if _is_press(event, [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START]):
 		_consume_menu_press(event)
@@ -126,7 +148,7 @@ func _input(event: InputEvent) -> void:
 				_reset_torpedo_inputs()
 			_refresh()
 		return
-	if _is_playing and not get_tree().paused:
+	if _is_playing and not get_tree().paused and (_story == null or not _story.is_scene()):
 		for pilot in _pilots:
 			if pilot != null and pilot.device != Pilot.COMPUTER:
 				pilot.note_torpedo_input(event)
@@ -178,6 +200,9 @@ func _menu_pad_echo(event: InputEvent) -> bool:
 		accepted = _help.accepts_pad(event.device)
 	elif not _is_playing:
 		accepted = accepted or button == JOY_BUTTON_Y or (button == JOY_BUTTON_B and _seat_for_device(event.device) >= 0)
+		accepted = accepted or (button == JOY_BUTTON_A and _help.story_selected())
+	elif _story != null and _story.is_scene() and button == JOY_BUTTON_A:
+		accepted = _seat_for_device(event.device) == 0
 	return _check_menu_twin(event.device, button, accepted)
 
 
@@ -228,7 +253,7 @@ func _open_options(device: int) -> void:
 	_options_paused_round = _is_playing and not get_tree().paused
 	if _is_playing:
 		get_tree().paused = true
-	_help.open(device)
+	_help.open(device, _story != null)
 	_refresh()
 
 
@@ -297,7 +322,7 @@ func _seat_computer(seat: int, profile: RobotProfile = null) -> void:
 
 
 func _add_robot_from_input(seat: int) -> void:
-	if seat < 0 or _pilots[seat] != null:
+	if _story != null or seat < 0 or _pilots[seat] != null:
 		return
 	_seat_computer(seat)
 	if not _is_playing:
@@ -476,7 +501,7 @@ func _agent_tool(tool: String, arguments: Dictionary) -> Dictionary:
 
 func _copilot_eligible(seat: int) -> bool:
 	var pilot := _pilots[seat]
-	return _is_playing and _agent != null and _copilots[seat].allowed and pilot != null \
+	return _story == null and _is_playing and _agent != null and _copilots[seat].allowed and pilot != null \
 		and not pilot is ComputerPilot and _pilots[1 - seat] is ComputerPilot
 
 
@@ -518,6 +543,8 @@ func _set_agent_copilot(arguments: Dictionary) -> Dictionary:
 
 
 func _set_agent_robot(arguments: Dictionary) -> Dictionary:
+	if _story != null:
+		return {"error": "Story uses a fixed opponent"}
 	for key: String in arguments:
 		if key not in ["ship", "level", "dials"]: return {"error": "Use ship, level and dials"}
 	var letter: Variant = arguments.get("ship")
@@ -569,7 +596,7 @@ func _match_status() -> Dictionary:
 			ships[i]["robot_dials"] = robot.profile.dials()
 	var state := "paused" if get_tree().paused else "playing"
 	return {"state": state if _is_playing else "lobby", "score": _score.duplicate(), "ships": ships,
-		"map": Field.MAP_NAMES[_map], "round": _match_round, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
+		"map": Field.MAP_NAMES[_active_map()], "round": _match_round, "seconds": _duel.elapsed_seconds() if _is_playing else 0.0}
 
 
 ## Gives the device the selected free seat, or the first open one.
@@ -659,6 +686,38 @@ func _start_match() -> void:
 	_next_round()
 
 
+func _start_story(device: int) -> void:
+	_waiting_pads.clear()
+	_start_sticks.clear()
+	_clear_seats()
+	_start_notice = ""
+	_story = STORY.instantiate()
+	_story.fight_requested.connect(_start_story_fight)
+	_story.returned.connect(_show_lobby)
+	add_child(_story)
+	_is_playing = true
+	_pilots[0] = Pilot.new(device, _controls)
+	_log.event("player.joined", {"ship": "a", "device": device})
+	_pilots[1] = _new_robot(1, RobotProfile.new(RobotProfile.Level.EASY))
+	_replace_duel("story_opening")
+	_story.begin(_log)
+	_refresh()
+
+
+func _story_input(event: InputEvent) -> bool:
+	var device := _pilots[0].device
+	var from_pad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if (from_pad and event.device != device) or (event is InputEventKey and device >= 0):
+		return false
+	var direction := _help.start_stick_direction(device) if event is InputEventJoypadMotion else _help.start_direction(event)
+	return _story.handle(event, direction)
+
+
+func _start_story_fight() -> void:
+	_controls.hold_menu_axes(Input.get_connected_joypads())
+	_next_round()
+
+
 func _leave_start_seat(device: int) -> void:
 	_waiting_pads.erase(device)
 	var seat := _seat_for_device(device)
@@ -702,6 +761,11 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 
 func _show_lobby() -> void:
+	if _story != null:
+		_story.show_captions(false)
+		_story.hide()
+		_story.queue_free()
+		_story = null
 	_waiting_pads.clear()
 	_start_sticks.clear()
 	_is_playing = false
@@ -726,6 +790,10 @@ func _mark_shortcuts() -> Dictionary:
 	return {"f12": _controls.is_key_free(KEY_F12), "right_stick": _controls.is_free(JOY_BUTTON_RIGHT_STICK)}
 
 
+func _active_map() -> Field.Map:
+	return MissionOne.MAP if _story != null else _map
+
+
 func _replace_duel(reason: String = "lobby") -> void:
 	_round_result_text = ""
 	if _duel != null:
@@ -733,9 +801,9 @@ func _replace_duel(reason: String = "lobby") -> void:
 		_duel.finish(reason)
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
-	_duel.set_hulls(_hulls)
+	_duel.set_hulls(MissionOne.HULLS if _story != null else _hulls)
 	add_child(_duel)
-	_duel.set_map(_map)
+	_duel.set_map(_active_map())
 	_duel.set_warning_voices(_warning_voices)
 	_duel.set_course_line(_course_line)
 
@@ -761,18 +829,25 @@ func _reset_torpedo_inputs() -> void:
 
 
 func _on_decided(winner: int) -> void:
-	if winner >= 0:
+	if winner >= 0 and _story == null:
 		_score[winner] += 1
 	_round_report = _match_status()
 	var ships: Array[Dictionary] = _round_report["ships"]
 	_round_report["winner"] = _duel.add_verdict(ships)
 	_round_result_text = "Both ships lost" if winner < 0 else "%s wins the round" % NAMES[winner]
-	if _duel.timed_out():
+	var timed_out := _duel.timed_out()
+	if timed_out:
 		_round_result_text = "Draw: time limit"
 	_refresh()
 	var finished := _duel
 	await get_tree().create_timer(NEXT_ROUND_DELAY, false).timeout
-	if finished == _duel and _is_playing:  # Nobody left the match meanwhile.
+	if finished != _duel or not _is_playing:
+		return
+	if _story != null:
+		_replace_duel("story_ending")
+		_story.conclude(winner, timed_out)
+		_refresh()
+	else:
 		_next_round()
 
 
@@ -783,11 +858,15 @@ func _refresh() -> void:
 	if _is_playing:
 		_duel.refresh_copilots()
 	var paused := get_tree().paused
+	if _story != null:
+		_story.show_captions(not paused and not _help.is_editing)
+		if paused:
+			_story.release_input()
 	_title.visible = not _is_playing
 	_help.visible = _help.is_editing or not _is_playing
 	_message.visible = not _help.is_editing
 	_help.show_state(_pilots, _is_playing, get_window().mode == Window.MODE_FULLSCREEN, _warning_voices, _course_line)
-	_score_label.visible = _is_playing
+	_score_label.visible = _is_playing and _story == null
 	_score_label.text = "%d  –  %d" % _score
 	_message.text = _round_result_text if _is_playing else _start_notice
 	if paused:
@@ -804,7 +883,8 @@ func _refresh() -> void:
 				lines.append("%s: %s  (robot: %s)" % [NAMES[i], seat, level])
 		lines.append("Back or Tab: Options")
 		if null in _pilots:
-			lines.append("Y: add computer  (F3 or F4)")
+			if _story == null:
+				lines.append("Y: add computer  (F3 or F4)")
 		else:
 			lines.append("Start, Esc or P: continue")
 		_message.text = "\n".join(lines)

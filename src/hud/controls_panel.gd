@@ -15,7 +15,7 @@ signal end_requested
 signal quit_requested
 signal closed(resume: bool)
 
-enum Row { ROBOT_A, ROBOT_B, AGENT, COPILOT_A, COPILOT_B, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT, MAP, TYPE_A, TYPE_B }
+enum Row { ROBOT_A, ROBOT_B, AGENT, COPILOT_A, COPILOT_B, VOICES, COURSE_LINE, FULLSCREEN, CONTROLS, END, QUIT, MAP, TYPE_A, TYPE_B, STORY }
 
 const ACTIONS: Array[String] = ["Turn left", "Turn right", "Thrust", "Torpedo", "Beam", "Hyperspace",
 	"Energy to shield", "Shield to energy"]
@@ -33,6 +33,8 @@ var _copilots: Array[CoPilot]
 var _pilots: Array[Pilot] = []
 var _rows: Array[Row] = []
 var _in_match := false
+var _story_options := false
+var _option_rows: Array[Row] = []
 var _fullscreen := false
 var _agent_enabled := false
 var _agent_status := "Off"
@@ -65,6 +67,7 @@ func setup(controls: Controls, levels: Array[RobotProfile.Level], copilots: Arra
 	if desktop:
 		_rows.append_array([Row.AGENT, Row.COPILOT_A, Row.COPILOT_B])
 	_start_rows.assign(_rows)
+	_start_rows.push_front(Row.STORY)
 	_start_rows.append_array([Row.MAP, Row.TYPE_A, Row.TYPE_B])
 	_rows.append_array([Row.VOICES, Row.COURSE_LINE])
 	if desktop:
@@ -101,14 +104,18 @@ func robot_level(seat: int) -> String:
 
 
 func start_seat() -> int:
-	if _start_row < _levels.size():
-		return _start_row
 	var row := _start_rows[_start_row]
+	if row == Row.ROBOT_A or row == Row.ROBOT_B:
+		return int(row) - Row.ROBOT_A
 	return int(row) - Row.TYPE_A if row == Row.TYPE_A or row == Row.TYPE_B else -1
 
 
+func story_selected() -> bool:
+	return _start_rows[_start_row] == Row.STORY
+
+
 func reset_start() -> void:
-	_start_row = 0
+	_start_row = _start_rows.find(Row.ROBOT_A)
 	_gamepad = -1
 	_pushed_axes.clear()
 	_sync_left_sticks()
@@ -124,8 +131,10 @@ func show_agent_save_status(saved: bool) -> void:
 		_refresh()
 
 
-func open(gamepad: int) -> void:
+func open(gamepad: int, story: bool = false) -> void:
 	is_editing = true
+	_story_options = story
+	_option_rows.assign(_rows.slice(2) if story else _rows)
 	_bindings = false
 	_confirming = false
 	_is_waiting = false
@@ -193,12 +202,13 @@ func start_stick_direction(device: int) -> Vector2i:
 
 
 func move_at_start(direction: Vector2i) -> void:
+	var row := _start_rows[_start_row]
 	if direction.y != 0:
 		_start_row = posmod(_start_row + direction.y, _start_rows.size())
-	elif _start_row < _levels.size():
-		start_ship_changed.emit(_start_row, direction.x)
+	elif row == Row.ROBOT_A or row == Row.ROBOT_B:
+		start_ship_changed.emit(int(row) - Row.ROBOT_A, direction.x)
 	else:
-		_choose(_start_rows[_start_row], direction.x, false)
+		_choose(row, direction.x, false)
 	_refresh()
 
 
@@ -265,7 +275,7 @@ func _navigate(event: InputEvent) -> void:
 	var confirm := _is_key(event, KEY_ENTER) or _is_button(event, JOY_BUTTON_A)
 	if _confirming:
 		if confirm:
-			if _rows[_row] == Row.END:
+			if _option_rows[_row] == Row.END:
 				end_requested.emit()
 			else:
 				quit_requested.emit()
@@ -274,9 +284,9 @@ func _navigate(event: InputEvent) -> void:
 	if _bindings:
 		_move_bindings(event, direction, confirm)
 	elif direction.y != 0:
-		_row = posmod(_row + direction.y, _rows.size())
+		_row = posmod(_row + direction.y, _option_rows.size())
 	else:
-		_choose(_rows[_row], direction.x, confirm)
+		_choose(_option_rows[_row], direction.x, confirm)
 
 
 func _move_bindings(event: InputEvent, direction: Vector2i, confirm: bool) -> void:
@@ -379,7 +389,11 @@ func _row_text(row: Row) -> PackedStringArray:
 		Row.COURSE_LINE: return ["Course line", "< On >" if _course_line else "< Off >"]
 		Row.FULLSCREEN: return ["Full screen", "< On >" if _fullscreen else "< Off >"]
 		Row.CONTROLS: return ["Controls", "Change bindings"]
-		Row.END: return ["End match" if _in_match else "Clear seats", ""]
+		Row.END:
+			if _story_options and is_editing:
+				return ["End story", ""]
+			return ["End match" if _in_match else "Clear seats", ""]
+		Row.STORY: return ["Story", "The bad jump"]
 		Row.QUIT: return ["Quit game", ""]
 	return []
 
@@ -393,27 +407,31 @@ func _refresh() -> void:
 		_show_bindings()
 		return
 	var cells := ""
-	for index in _rows.size():
-		var words := _row_text(_rows[index])
+	for index in _option_rows.size():
+		var words := _row_text(_option_rows[index])
 		var cell := CHOSEN_CELL if index == _row else CELL
 		cells += cell % words[0] + cell % words[1]
 	var hint := "D-pad, left stick or arrows: move or change      A or Enter: choose\nB, Back or Esc: close      Start or P: resume"
 	if _confirming:
-		hint = "%s?  A or Enter: confirm      B, Back or Esc: cancel" % _row_text(_rows[_row])[0]
+		hint = "%s?  A or Enter: confirm      B, Back or Esc: cancel" % _row_text(_option_rows[_row])[0]
 	_text.text = "[center]Options\n[table=2]%s[/table]\n%s[/center]" % [cells, hint]
 
 
 func _show_start() -> void:
 	var cells := ""
 	for i in _start_rows.size():
-		var words := _start_ship(i) if i < _levels.size() else _row_text(_start_rows[i])
+		var row := _start_rows[i]
+		var words := _start_ship(int(row) - Row.ROBOT_A) if row == Row.ROBOT_A or row == Row.ROBOT_B else _row_text(row)
 		var cell := CHOSEN_CELL if i == _start_row else CELL
 		cells += cell % words[0] + cell % words[1]
 	var join_keys := "%s or %s" % [
 		_controls.start_join_label(Controls.Column.LEFT_KEYS), _controls.start_join_label(Controls.Column.RIGHT_KEYS)]
 	var hint := "D-pad, left stick or arrows: move or change\n"
 	hint += "A or %s: join      B: leave      Y: add computer\n" % join_keys
-	hint += "Start or Enter: play      Back or Tab: Options"
+	if story_selected():
+		hint = "↑ / ↓: select      A, Start or Enter: play Story      Back or Tab: Options"
+	else:
+		hint += "Start or Enter: play duel      Back or Tab: Options"
 	_text.text = "[center][table=2]%s[/table]\n%s[/center]" % [cells, hint]
 
 
