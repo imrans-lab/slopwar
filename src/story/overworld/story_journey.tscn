@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/story/overworld/story_journey.gd" id="1"]
+[ext_resource type="PackedScene" path="res://src/story/story_fleet.tscn" id="2"]
+[ext_resource type="Shader" path="res://src/story/overworld/journey_stars.gdshader" id="3"]
+
+[ext_resource type="Shader" path="res://src/story/overworld/journey_exhaust.gdshader" id="4"]
+
+[sub_resource type="ShaderMaterial" id="drive"]
+resource_local_to_scene = true
+shader = ExtResource("4")
+
+[sub_resource type="QuadMesh" id="exhaust"]
+material = SubResource("drive")
+size = Vector2(19.0, 5.4)
+
+[sub_resource type="ShaderMaterial" id="sky_mat"]
+resource_local_to_scene = true
+shader = ExtResource("3")
+
+[sub_resource type="QuadMesh" id="sky"]
+material = SubResource("sky_mat")
+size = Vector2(116, 67)
+
+[node name="Journey" type="Node3D"]
+visible = false
+script = ExtResource("1")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 44, 0)
+rotation = Vector3(-1.5707963, 0, 0)
+fov = 44.0
+
+[node name="Sky" type="MeshInstance3D" parent="."]
+position = Vector3(0, -4, 0)
+rotation = Vector3(-1.5707963, 0, 0)
+cast_shadow = 0
+mesh = SubResource("sky")
+
+[node name="Formation" type="Node3D" parent="."]
+
+[node name="Fleet" parent="Formation" instance=ExtResource("2")]
+
+[node name="Exhaust" type="MeshInstance3D" parent="Formation/Fleet"]
+position = Vector3(-23.48, 0.7, 0)
+rotation = Vector3(-1.5707963, 0, 0)
+cast_shadow = 0
+mesh = SubResource("exhaust")

@@ -1,10 +1,10 @@
 @abstract
 class_name StoryMission
-extends Node3D
+extends CampaignScene
 ## Captions and input shared by the campaign's two encounters.
 
 signal fight_requested
-signal returned(continue_story: bool, lances_left: int, kid_rescued: bool)
+signal returned
 
 enum Stage { OPENING, CALL, FIGHT, ENDING, LEAVING }
 
@@ -53,10 +53,10 @@ var _waiting_for_guard := false
 @onready var _options: RichTextLabel = $Captions/Plate/Options
 
 
-func begin(session_log: SessionLog, lances: int, kid: bool) -> void:
+func begin(session_log: SessionLog, progress: CampaignProgress) -> void:
 	_log = session_log
-	campaign = CampaignProgress.new(lances, kid)
-	_fleet.form(lances)
+	campaign = progress
+	_fleet.form(campaign.lances_left)
 	_log_scene("opening")
 	_open()
 	_update_caption_visibility()
@@ -243,9 +243,9 @@ func _request_fight() -> void:
 	fight_requested.emit()
 
 
-func _read_ending(lines: Array[MissionLines.Line], continue_story: bool) -> void:
+func _read_ending(lines: Array[MissionLines.Line]) -> void:
 	_log_scene("ending")
-	_read(lines, func() -> void: returned.emit(continue_story, campaign.lances_left, campaign.kid_rescued))
+	_read(lines, returned.emit)
 
 
 func _log_scene(scene: String) -> void:

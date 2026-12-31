@@ -15,6 +15,7 @@ const BACKWARD := PI / 2.0
 
 var _homes: Array[Vector3] = []
 var _drives: Array[Node3D] = []
+var _plumes: Array[MeshInstance3D] = []
 var _towed: Array[Node3D] = []
 var _pilot := 0
 var _tow := 0
@@ -42,6 +43,26 @@ func form(lances: int) -> void:
 		_escorts[i].rotation.y = FORWARD
 		_escorts[i].visible = i >= _pilot
 		_drives[i].hide()
+
+
+func add_escort_plumes(mesh: Mesh) -> void:
+	var plane := Basis(Vector3.UP, PI / 2.0) * Basis(Vector3.RIGHT, -PI / 2.0)
+	for escort in _escorts:
+		var plume := MeshInstance3D.new()
+		plume.mesh = mesh
+		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Lance models point down local -Z. The emitter is just aft of the crescent.
+		plume.transform = Transform3D(plane.scaled(Vector3(.90, .84, 1.0)), Vector3(0, .55, 13.25))
+		escort.add_child(plume)
+		_plumes.append(plume)
+
+
+func show_drives(lit: bool) -> void:
+	miner.show_drive(lit)
+	for drive in _drives:
+		drive.visible = lit
+	for plume in _plumes:
+		plume.visible = lit
 
 
 func leave() -> void:

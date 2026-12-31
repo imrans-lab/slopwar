@@ -7,6 +7,7 @@ const MISSIONS: Array[PackedScene] = [
 	preload("res://src/story/mission_one.tscn"),
 	preload("res://src/story/mission_two.tscn"),
 ]
+const OVERWORLD := preload("res://src/story/overworld/overworld.tscn")
 const NAMES: Array[String] = ["Ship A", "Ship B"]
 const SETTINGS_FILE := "user://settings.cfg"
 const AGENT_SERVER := "res://src/mcp/mcp_http.gd"
@@ -31,7 +32,8 @@ var _match_round := 0
 var _round_result_text := ""
 var _log := SessionLog.new()
 var _duel: Duel
-var _story: StoryMission
+var _story: CampaignScene
+var _campaign: CampaignProgress
 var _is_playing := false
 var _start_notice := ""
 var _start_sticks: Dictionary[int, bool] = {}
@@ -697,31 +699,46 @@ func _start_story(device: int) -> void:
 	_is_playing = true
 	_pilots[0] = Pilot.new(device, _controls)
 	_log.event("player.joined", {"ship": "a", "device": device})
-	var mission := _help.story_mission
-	_open_mission(mission, 4, mission == 1)
+	var shortcut := _help.story_mission == 1
+	_campaign = CampaignProgress.new(CampaignProgress.ESCORTS, shortcut, StarChart.GARDEN if shortcut else StarChart.START)
+	_open_mission(_campaign.pending_mission())
 
 
-func _open_mission(mission: int, lances: int, kid: bool) -> void:
+func _open_mission(index: int) -> void:
 	_clear_story()
-	_story = MISSIONS[mission].instantiate() as StoryMission
-	_story.fight_requested.connect(_start_story_fight)
-	_story.returned.connect(_finish_mission)
-	add_child(_story)
-	_pilots[1] = _new_robot(1, RobotProfile.new(_story.opponent_level()))
+	var mission := MISSIONS[index].instantiate() as StoryMission
+	_story = mission
+	mission.fight_requested.connect(_start_story_fight)
+	mission.returned.connect(_finish_mission)
+	add_child(mission)
+	_pilots[1] = _new_robot(1, RobotProfile.new(mission.opponent_level()))
 	_replace_duel("story_opening")
-	_story.begin(_log, lances, kid)
+	mission.begin(_log, _campaign)
 	_refresh()
 
 
-func _finish_mission(continue_story: bool, lances: int, kid: bool) -> void:
-	if continue_story:
-		_open_mission(1, lances, kid)
-	else:
-		_show_lobby()
+func _finish_mission() -> void:
+	_campaign.finish_mission()
+	_clear_story()
+	var map_scene := OVERWORLD.instantiate() as Overworld
+	_story = map_scene
+	map_scene.mission_requested.connect(_open_mission)
+	map_scene.backdrop_changed.connect(_story_backdrop)
+	add_child(map_scene)
+	_replace_duel("overworld")
+	map_scene.begin(_log, _campaign)
+	_refresh()
+
+
+func _story_backdrop(layout: Field.Map) -> void:
+	_duel.set_map(layout)
 
 
 func _story_input(event: InputEvent) -> bool:
-	var device := _pilots[0].device
+	var pilot := _pilots[0]
+	if pilot == null:
+		return false
+	var device := pilot.device
 	var from_pad := event is InputEventJoypadButton or event is InputEventJoypadMotion
 	if (from_pad and event.device != device) or (event is InputEventKey and device >= 0):
 		return false
@@ -731,7 +748,7 @@ func _story_input(event: InputEvent) -> bool:
 
 func _start_story_fight() -> void:
 	var enemy := _pilots[1] as ComputerPilot
-	var level := _story.opponent_level()
+	var level := (_story as StoryMission).opponent_level()
 	if enemy.profile.level != level:
 		enemy.use_profile(RobotProfile.new(level))
 	_controls.hold_menu_axes(Input.get_connected_joypads())
@@ -790,6 +807,7 @@ func _clear_story() -> void:
 
 func _show_lobby() -> void:
 	_clear_story()
+	_campaign = null
 	_waiting_pads.clear()
 	_start_sticks.clear()
 	_is_playing = false
@@ -815,6 +833,9 @@ func _mark_shortcuts() -> Dictionary:
 
 
 func _active_map() -> Field.Map:
+	var world := _story as Overworld
+	if world != null:
+		return world.backdrop()
 	return Field.Map.DEEP_SPACE if _story != null else _map
 
 
@@ -825,8 +846,9 @@ func _replace_duel(reason: String = "lobby") -> void:
 		_duel.finish(reason)
 		_duel.queue_free()
 	_duel = DUEL.instantiate()
-	if _story != null:
-		_duel.set_hulls(_story.hulls(), _story.violet_opponent)
+	var mission := _story as StoryMission
+	if mission != null:
+		_duel.set_hulls(mission.hulls(), mission.violet_opponent)
 	else:
 		_duel.set_hulls(_hulls)
 	add_child(_duel)
@@ -870,9 +892,10 @@ func _on_decided(winner: int) -> void:
 	await get_tree().create_timer(NEXT_ROUND_DELAY, false).timeout
 	if finished != _duel or not _is_playing:
 		return
-	if _story != null:
+	var mission := _story as StoryMission
+	if mission != null:
 		_replace_duel("story_ending")
-		_story.conclude(winner, timed_out)
+		mission.conclude(winner, timed_out)
 		_refresh()
 	else:
 		_next_round()

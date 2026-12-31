@@ -2,7 +2,6 @@ class_name MissionTwo
 extends StoryMission
 ## The prize garden, its rival gardeners, and exactly one fight.
 
-const WATER := preload("res://src/story/fountain_water.gdshader")
 const DRILL_SITE := Vector3(-4.95, 2.42, 1.7)
 const DRILL_TIP := Vector3(0, 0.1, -14.0)
 const GARDEN_SCALE := 0.56
@@ -32,13 +31,7 @@ var _drops: Array[MeshInstance3D] = []
 
 
 func _open() -> void:
-	var fountain := _garden.find_child("fountain", true, false) as Node3D
-	var water := ShaderMaterial.new()
-	water.shader = WATER
-	for globe: MeshInstance3D in fountain.get_children():
-		globe.material_override = water
-		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_drops.append(globe)
+	_drops = GardenFountain.globes(_garden)
 	_wide_bottom.hide()
 	_wide_edge.hide()
 	_camera.make_current()
@@ -50,14 +43,8 @@ func _open() -> void:
 func _animate(delta: float) -> void:
 	_spin = fmod(_spin + delta * TURN_RATE, TAU)
 	_garden.basis = Basis(_axis, _spin).scaled(Vector3.ONE * _garden_size)
-	_water_age = fmod(_water_age + delta * .42, 1.0)
-	for i in _drops.size():
-		var time := fmod(_water_age + float(i) / _drops.size(), 1.0)
-		var rise := 4.0 * time * (1.0 - time)
-		var sway := sin(TAU * time)
-		_drops[i].position = Vector3(2.82 * rise - .81 * sway, 6.15 * rise, -1.78 * rise + 1.10 * sway)
-		var wobble := .13 * sin(4.0 * TAU * time)
-		_drops[i].scale = Vector3(1.0 + wobble, 1.0 - wobble, 1.0 + wobble) * (1.5 * maxf(.01, smoothstep(.0, .24, rise)))
+	_water_age += delta
+	GardenFountain.advance(_drops, _water_age)
 	if _fleet.visible:
 		_fleet.miner.turn_drills(delta, 3.0 if _drilling else .75)
 	if _tracking_drill:
@@ -166,4 +153,4 @@ func conclude(winner: int, timed_out: bool) -> void:
 	var result := "time" if timed_out else ("both_destroyed" if winner < 0 else ("win" if winner == 0 else "loss"))
 	_log.event("story.result", {"mission": mission_number, "result": result, "lances": campaign.lances_left,
 		"opponent": "rival" if violet_opponent else "gardener", "kid": campaign.kid_rescued})
-	_read_ending(MissionTwoLines.ending(violet_opponent, winner, timed_out, campaign.lances_left), false)
+	_read_ending(MissionTwoLines.ending(violet_opponent, winner, timed_out, campaign.lances_left))

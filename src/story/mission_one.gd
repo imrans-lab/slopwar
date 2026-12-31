@@ -92,4 +92,4 @@ func conclude(winner: int, timed_out: bool) -> void:
 	_camera.make_current()
 	_log.event("story.result", {"mission": mission_number, "result": ["win", "loss", "time", "both_destroyed"][outcome],
 		"lances": campaign.lances_left, "kid": campaign.kid_rescued})
-	_read_ending(MissionLines.ending(outcome), true)
+	_read_ending(MissionLines.ending(outcome))

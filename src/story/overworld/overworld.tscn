@@ -1,0 +1,133 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/story/overworld/overworld.gd" id="1"]
+[ext_resource type="PackedScene" path="res://src/story/overworld/overworld_map.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://src/story/overworld/story_journey.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://src/story/overworld/overworld_places.tscn" id="4"]
+
+[sub_resource type="StyleBoxFlat" id="plate"]
+bg_color = Color(0.025, 0.035, 0.065, 0.96)
+border_width_top = 2
+border_color = Color(0.34, 0.43, 0.59, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+
+[sub_resource type="LabelSettings" id="readout"]
+font_size = 48
+font_color = Color(0.76, 0.88, 0.99, 1)
+outline_size = 6
+outline_color = Color(0.02, 0.03, 0.06, 1)
+
+[sub_resource type="LabelSettings" id="subtitle"]
+font_size = 38
+font_color = Color(0.76, 0.88, 0.99, 1)
+outline_size = 6
+outline_color = Color(0.02, 0.03, 0.06, 1)
+
+[sub_resource type="LabelSettings" id="hint"]
+font_size = 29
+font_color = Color(0.66, 0.76, 0.89, 1)
+outline_size = 7
+outline_color = Color(0.02, 0.03, 0.06, 1)
+
+[node name="Overworld" type="Node3D"]
+process_mode = 1
+script = ExtResource("1")
+
+[node name="Journey" parent="." instance=ExtResource("3")]
+
+[node name="Places" parent="." instance=ExtResource("4")]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 1
+
+[node name="Chart" parent="HUD" instance=ExtResource("2")]
+
+[node name="Subtitle" type="Label" parent="HUD"]
+visible = false
+offset_left = 168.0
+offset_top = 900.0
+offset_right = 1752.0
+offset_bottom = 955.0
+label_settings = SubResource("subtitle")
+horizontal_alignment = 1
+
+[node name="TurnLine" type="Label" parent="HUD"]
+visible = false
+offset_left = 102.0
+offset_top = 786.0
+offset_right = 721.0
+offset_bottom = 958.0
+text = "Ops   Everyone hold on to something. We're going backwards."
+label_settings = SubResource("subtitle")
+vertical_alignment = 2
+autowrap_mode = 3
+
+[node name="Readout" type="Control" parent="HUD"]
+visible = false
+mouse_filter = 2
+
+[node name="Bar" type="ColorRect" parent="HUD/Readout"]
+offset_top = 987.0
+offset_right = 1920.0
+offset_bottom = 1080.0
+mouse_filter = 2
+color = Color(0.025, 0.035, 0.065, 0.92)
+
+[node name="Speed" type="Label" parent="HUD/Readout"]
+offset_left = 80.0
+offset_top = 1000.0
+offset_right = 320.0
+offset_bottom = 1068.0
+label_settings = SubResource("readout")
+
+[node name="Hint" type="Label" parent="HUD/Readout"]
+offset_left = 168.0
+offset_top = 1015.0
+offset_right = 1840.0
+offset_bottom = 1056.0
+text = "Hold A / Space / Start   Skip          Back / Tab   Options"
+label_settings = SubResource("hint")
+horizontal_alignment = 2
+
+[node name="View" type="Panel" parent="HUD"]
+visible = false
+offset_left = 174.0
+offset_top = 795.0
+offset_right = 1746.0
+offset_bottom = 1055.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("plate")
+
+[node name="Portrait" type="TextureRect" parent="HUD/View"]
+offset_left = 28.0
+offset_top = 42.0
+offset_right = 204.0
+offset_bottom = 218.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Title" type="Label" parent="HUD/View"]
+offset_left = 230.0
+offset_top = 22.0
+offset_right = 1535.0
+offset_bottom = 69.0
+theme_override_colors/font_color = Color(0.95, 0.78, 0.52, 1)
+theme_override_font_sizes/font_size = 29
+
+[node name="Line" type="Label" parent="HUD/View"]
+offset_left = 230.0
+offset_top = 76.0
+offset_right = 1535.0
+offset_bottom = 190.0
+theme_override_font_sizes/font_size = 38
+autowrap_mode = 2
+
+[node name="Hint" type="Label" parent="HUD/View"]
+offset_left = 230.0
+offset_top = 212.0
+offset_right = 1535.0
+offset_bottom = 249.0
+text = "A / Space / Enter: return to chart     Back / Tab: Options"
+label_settings = SubResource("hint")
