@@ -51,6 +51,10 @@ func _ready() -> void:
 		var ship := _ships[i]
 		var state := ship.state
 		_rules.ships.append(state)
+		var blast := Explosion.new()
+		add_child(blast)
+		blast.prepare(ship.kind, ship.debris_colour, ship.glow_colour, ship.second_manta)
+		_blasts.append(blast)
 		_shots.append({"beam": 0, "torpedo": 0})
 		_hits.append({"beam": 0, "torpedo": 0})
 		state.sounded.connect(_ship_sound.bind(ship, i))
@@ -137,9 +141,11 @@ func _physics_process(delta: float) -> void:
 	_rules.bump(_log_bump)
 	_rules.land_beams()
 	_update_torpedoes(delta)
-	for ship in _ships:
+	for i in _ships.size():
+		var ship := _ships[i]
 		if ship.state.is_dead and not ship.state.is_falling and ship.visible:
-			_explode(ship)
+			ship.hide()
+			_blasts[i].launch(_rules.field.well, ship.state, _rules.dice)
 	for blast in _blasts:
 		blast.advance(delta)
 	for i in _ships.size():
@@ -278,7 +284,7 @@ func warm_weapon_effects() -> void:
 	var state := TorpedoState.new(_rules.field, ship)
 	state.falling = Field.FALL_TIME
 	var at := state.body.position
-	var effects: Array[MeshInstance3D] = [Torpedo.new(state, Color.WHITE),
+	var effects: Array[Node3D] = [Torpedo.new(state, Color.WHITE),
 		TORPEDO_FLASH.new(at, Color.WHITE, false, true), TORPEDO_FLASH.new(at, Color.WHITE, true, true)]
 	var manta := ShipState.new("a", ShipProfile.Kind.MANTA)
 	manta.launch(_rules.field, Vector2(5.0, 0.0), Vector2.RIGHT)
@@ -291,6 +297,12 @@ func warm_weapon_effects() -> void:
 	effects.append(Ship.make_glow(Ship.MANTA_GREEN, Vector2.ONE, .47))
 	for effect in effects:
 		add_child(effect)
+	for kind: ShipProfile.Kind in [ShipProfile.Kind.LANCE, ShipProfile.Kind.BASTION, ShipProfile.Kind.MANTA]:
+		var blast := Explosion.new()
+		add_child(blast)
+		blast.prepare(kind, Color.WHITE, Color.WHITE)
+		blast.warm()
+		effects.append(blast)
 	await RenderingServer.frame_post_draw
 	for effect in effects:
 		effect.queue_free()
@@ -320,14 +332,6 @@ func _update_torpedoes(delta: float) -> void:
 				add_child(TORPEDO_FLASH.new(torpedo.body.position, view.tint, true))
 			_torpedo_views.erase(torpedo)
 			view.queue_free()
-
-
-func _explode(ship: Ship) -> void:
-	ship.visible = false
-	var blast := Explosion.new()
-	add_child(blast)
-	blast.setup(_rules.field.well, ship.state.body, ship.debris_colour, ship.glow_colour, _rules.dice)
-	_blasts.append(blast)
 
 
 func _ship_sound(label: String, ship: Ship, seat: int) -> void:

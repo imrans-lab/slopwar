@@ -8,6 +8,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ship_kit import Ring, finish, loft, material, tube
+from ship_wreck import make_wreck
 
 SPAN = 6.78  # Centre to wingtip.
 
@@ -105,6 +106,7 @@ def build() -> None:
     edge = [surface(x, trailing(x)) for x in (.06 + .14 * i for i in range(45))]
     tube("drive", edge, .058, mats["drive"], mirror=True)
     finish("ship_c", mats)
+    make_wreck("ship_c", [((1.13, 0, 0), (1, -.11, .24)), ((-1.18, 0, 0), (-1, -.11, -.21))])
 
 
 build()

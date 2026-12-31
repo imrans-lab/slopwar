@@ -13,6 +13,11 @@ const MODELS: Array[PackedScene] = [
 	preload("res://assets/generated/ship_b.glb"),
 	preload("res://assets/generated/ship_c.glb"),
 ]
+const PODS: Array[PackedScene] = [
+	preload("res://assets/generated/escape_pod.glb"),
+	preload("res://assets/generated/giraffe_pod.glb"),
+	preload("res://assets/generated/plant_pod.glb"),
+]
 
 @export var kind := ShipProfile.Kind.LANCE
 @export var letter := "a"  ## Picks this ship's own alarm and explosion sounds.
@@ -138,9 +143,13 @@ func _pink_hull(look: Node3D) -> void:
 		var paint := part.material_override as ShaderMaterial
 		var colour: Color = paint.get_shader_parameter("colour")
 		var glow: Color = paint.get_shader_parameter("glow")
-		var hue := .90 if part.name == "core" or part.name.begins_with("drive") else .77
-		paint.set_shader_parameter("colour", Color.from_hsv(hue, colour.s, colour.v))
-		paint.set_shader_parameter("glow", Color.from_hsv(hue, glow.s, glow.v))
+		var bright := part.name == "core" or part.name.begins_with("drive")
+		paint.set_shader_parameter("colour", violet_manta_colour(colour, bright))
+		paint.set_shader_parameter("glow", violet_manta_colour(glow, bright))
+
+
+static func violet_manta_colour(colour: Color, bright: bool) -> Color:
+	return Color.from_hsv(.90 if bright else .77, colour.s, colour.v)
 
 
 ## A captured ship seen from far away: it hangs at the horizon, stretches, reddens and goes dark.

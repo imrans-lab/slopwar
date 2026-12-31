@@ -13,6 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ship_kit import Ring, add_mesh, finish, loft, material, tube
+from ship_wreck import make_wreck
 
 Keys = list[tuple[float, float]]
 
@@ -195,6 +196,7 @@ def build() -> None:
         tube("drive_ring", [hull_point(y, t, scale) for t in angles], .028, mats["gold"], closed=True)
     teardrop("emitter", (1.02, 4.46, -.16), .5, .035, mats["drive"], mirror=True)
     finish("ship_a", mats)
+    make_wreck("ship_a", [((.86, 0, 0), (1, .075, .12)), ((-.87, 0, 0), (-1, .04, -.09))])
 
 
 build()

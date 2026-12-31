@@ -263,8 +263,10 @@ func conclude(winner: int, timed_out: bool) -> void:
 	_meeting.visible = _fleeing
 	_contact.position = Vector3(12.0, 0.0, -8.0)  # Clear of the miner and the pods.
 	_contact.rotation.y = -PI / 2.0
-	_pods[0].visible = not timed_out
-	_pods[1].visible = outcome == MissionLines.Ending.BOTH
+	_pods[0].visible = lost
+	_pods[1].visible = outcome == MissionLines.Ending.RESCUE or outcome == MissionLines.Ending.BOTH
+	if outcome == MissionLines.Ending.RESCUE:
+		_pods[1].position = _pods[0].position
 	_camera.position = Vector3(1.0, 49.0, 0.0)
 	_camera.make_current()
 	_log.event("story.result", {"result": ["win", "loss", "time", "both_destroyed"][outcome],

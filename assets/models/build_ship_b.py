@@ -14,6 +14,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ship_kit import Ring, add_mesh, finish, loft, material, tube
+from ship_wreck import make_wreck
 
 Section = tuple[float, float, float, float, float]  # y, centre x, centre z, half width, half height
 Mat = bpy.types.Material
@@ -219,6 +220,7 @@ def build() -> None:
     build_sponsons(mats)
     build_aft(mats)
     finish("ship_b", mats)
+    make_wreck("ship_b", [((0, -3.81, 0), (.04, -1, .18)), ((1.39, 0, 0), (1, -.07, -.10)), ((-1.40, 0, 0), (-1, -.06, .11))])
 
 
 build()
